@@ -5,6 +5,7 @@ import ThemeToggle from '../components/ThemeToggle.vue'
 import { apiFetch, formatTime, setCsrfToken } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import AlertsTab from './components/AlertsTab.vue'
+import ExportModal from './components/ExportModal.vue'
 import IncidentsTab from './components/IncidentsTab.vue'
 import LoginView from './components/LoginView.vue'
 import OverviewTab from './components/OverviewTab.vue'
@@ -20,6 +21,7 @@ const authSource = ref('')
 const homepageBridgeEnabled = ref(true)
 
 const activeTab = ref<'overview' | 'services' | 'servers' | 'incidents' | 'alerts'>('overview')
+const exportOpen = ref(false)
 const data = ref<any>(null)
 const loadError = ref('')
 let timer: number | undefined
@@ -124,6 +126,7 @@ onUnmounted(() => {
         </nav>
 
         <div class="header-right">
+          <button class="btn btn-sm" @click="exportOpen = true">{{ t('export.button') }}</button>
           <a class="btn btn-sm" :href="data?.statusUrl || 'https://status.copylee.cn'" target="_blank" rel="noopener">
             {{ t('common.statusPage') }} ↗
           </a>
@@ -153,6 +156,8 @@ onUnmounted(() => {
         <AlertsTab v-else-if="activeTab === 'alerts'" :data="data" @refresh="loadOverview" />
       </template>
     </main>
+
+    <ExportModal :open="exportOpen" @close="exportOpen = false" />
   </div>
 </template>
 

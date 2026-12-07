@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import json
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.alerts.mailer import send_alert_email
 from app.auth import clear_session, get_session, login_local, require_admin, try_homepage_bridge
 from app.config import MonitorConfig, Settings
 from app.database import Database
+from app.exporter import build_export_snapshot, render_markdown_report
 from app.monitors.probes import run_probe
 from app.routes.public import build_90_day_bars
 
@@ -288,3 +291,50 @@ async def send_test_alert(body: TestEmailRequest, request: Request) -> dict[str,
     if status != "sent":
         raise HTTPException(502, f"邮件发送失败：{err}")
     return {"ok": True, "subject": subject}
+
+
+@router.get("/export")
+async def export_ops_state(
+    request: Request,
+    scope: str = Query(default="current", pattern="^(current|recent|anomalies)$"),
+    hours: int = Query(default=24, ge=1, le=168),
+    format: str = Query(default="json", pattern="^(json|markdown)$"),
+    incident_id: int | None = Query(default=None, ge=1),
+) -> Response:
+    require_admin(request, write=False)
+    db: Database = request.app.state.db
+    cfg: MonitorConfig = request.app.state.monitor_config
+    settings: Settings = request.app.state.settings
+
+    try:
+        snapshot = build_export_snapshot(
+            db, cfg, settings, scope=scope, hours=hours, incident_id=incident_id
+        )
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+    stamp = datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d-%H%M%S")
+    tag = f"incident-{incident_id}" if incident_id else (scope if scope == "current" else f"{scope}-{hours}h")
+
+    if format == "markdown":
+        content = render_markdown_report(snapshot)
+        filename = f"copylee-ops-{tag}-{stamp}.md"
+        return Response(
+            content=content,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    content = json.dumps(snapshot, ensure_ascii=False, indent=2)
+    filename = f"copylee-ops-{tag}-{stamp}.json"
+    return Response(
+        content=content,
+        media_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )

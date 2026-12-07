@@ -490,3 +490,116 @@ class Database:
             conn.execute("DELETE FROM check_results WHERE checked_at < ?", (cutoff,))
             conn.execute("DELETE FROM host_metrics WHERE recorded_at < ?", (cutoff,))
             conn.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
+
+    def get_incident(self, incident_id: int) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone()
+            return dict(row) if row else None
+
+    def get_checks_range(
+        self,
+        since_ts: float,
+        until_ts: float,
+        only_anomalies: bool = False,
+        high_latency_ms: float = 1500.0,
+        limit: int = 5000,
+    ) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            if only_anomalies:
+                rows = conn.execute(
+                    """
+                    SELECT monitor_id, checked_at, ok, latency_ms, status_code, error
+                    FROM check_results
+                    WHERE checked_at >= ? AND checked_at <= ?
+                      AND (ok = 0 OR latency_ms >= ?)
+                    ORDER BY checked_at DESC
+                    LIMIT ?
+                    """,
+                    (since_ts, until_ts, high_latency_ms, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT monitor_id, checked_at, ok, latency_ms, status_code, error
+                    FROM check_results
+                    WHERE checked_at >= ? AND checked_at <= ?
+                    ORDER BY checked_at DESC
+                    LIMIT ?
+                    """,
+                    (since_ts, until_ts, limit),
+                ).fetchall()
+            return [dict(r) for r in reversed(rows)]
+
+    def get_host_metrics_range(
+        self,
+        since_ts: float,
+        until_ts: float,
+        only_anomalies: bool = False,
+        cpu_warn: float = 80.0,
+        mem_warn: float = 85.0,
+        disk_warn: float = 80.0,
+        limit: int = 3000,
+    ) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            if only_anomalies:
+                rows = conn.execute(
+                    """
+                    SELECT host_id, recorded_at, cpu_percent, memory_percent,
+                           memory_used_mb, memory_total_mb, disk_percent,
+                           disk_used_gb, disk_total_gb, load_1m, load_5m, load_15m,
+                           net_rx_kbps, net_tx_kbps, uptime_seconds, containers_json, extra_json
+                    FROM host_metrics
+                    WHERE recorded_at >= ? AND recorded_at <= ?
+                      AND (cpu_percent >= ? OR memory_percent >= ? OR disk_percent >= ?)
+                    ORDER BY recorded_at DESC
+                    LIMIT ?
+                    """,
+                    (since_ts, until_ts, cpu_warn, mem_warn, disk_warn, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT host_id, recorded_at, cpu_percent, memory_percent,
+                           memory_used_mb, memory_total_mb, disk_percent,
+                           disk_used_gb, disk_total_gb, load_1m, load_5m, load_15m,
+                           net_rx_kbps, net_tx_kbps, uptime_seconds, containers_json, extra_json
+                    FROM host_metrics
+                    WHERE recorded_at >= ? AND recorded_at <= ?
+                    ORDER BY recorded_at DESC
+                    LIMIT ?
+                    """,
+                    (since_ts, until_ts, limit),
+                ).fetchall()
+            out = []
+            for r in reversed(rows):
+                item = dict(r)
+                item["containers"] = json.loads(item.pop("containers_json", "[]") or "[]")
+                item["extra"] = json.loads(item.pop("extra_json", "{}") or "{}")
+                out.append(item)
+            return out
+
+    def list_incidents_range(self, since_ts: float, until_ts: float, limit: int = 200) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM incidents
+                WHERE started_at <= ? AND (resolved_at IS NULL OR resolved_at >= ? OR started_at >= ?)
+                ORDER BY started_at DESC
+                LIMIT ?
+                """,
+                (until_ts, since_ts, since_ts, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def list_alert_events_range(self, since_ts: float, until_ts: float, limit: int = 500) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM alert_events
+                WHERE created_at >= ? AND created_at <= ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (since_ts, until_ts, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]

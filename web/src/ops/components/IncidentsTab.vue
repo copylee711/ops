@@ -65,6 +65,10 @@ async function resolveIncident(id: number) {
   })
   emit('refresh')
 }
+
+function exportIncident(id: number, fmt: 'json' | 'markdown' = 'markdown') {
+  window.location.href = `/api/ops/export?incident_id=${id}&format=${fmt}`
+}
 </script>
 
 <template>
@@ -105,9 +109,17 @@ async function resolveIncident(id: number) {
               <span class="pill neutral">{{ inc.is_public ? t('common.public') : t('common.internal') }}</span>
               <span v-if="inc.is_auto" class="pill neutral">{{ t('common.auto') }}</span>
             </div>
-            <button v-if="inc.status !== 'resolved'" class="btn btn-sm" @click="resolveIncident(inc.id)">
-              {{ t('incidents.markResolved') }}
-            </button>
+            <div class="inc-actions">
+              <button class="btn btn-sm" @click="exportIncident(inc.id, 'markdown')">
+                {{ t('export.incidentBtn') }} (.md)
+              </button>
+              <button class="btn btn-sm" @click="exportIncident(inc.id, 'json')">
+                JSON
+              </button>
+              <button v-if="inc.status !== 'resolved'" class="btn btn-sm" @click="resolveIncident(inc.id)">
+                {{ t('incidents.markResolved') }}
+              </button>
+            </div>
           </div>
           <p v-if="inc.message" class="inc-msg">{{ inc.message }}</p>
           <div class="inc-time mono">
@@ -136,6 +148,7 @@ async function resolveIncident(id: number) {
 .inc-row:last-child { border-bottom: none; }
 .inc-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .inc-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inc-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .inc-title { font-weight: 600; font-size: 14px; }
 .inc-msg { margin: 8px 0 0; font-size: 13px; color: var(--text-2); white-space: pre-line; }
 .inc-time { margin-top: 8px; display: flex; gap: 16px; font-size: 11.5px; color: var(--faint); }

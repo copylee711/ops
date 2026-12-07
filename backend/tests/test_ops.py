@@ -207,3 +207,22 @@ def test_api_public_sanitization_and_ops_auth(temp_settings: Settings):
     st2 = client.get("/api/status/summary").json()
     assert len(st2["incidents"]) == 1
     assert st2["incidents"][0]["title"] == "Planned upgrade"
+
+    # Export current / recent / anomalies / incident in JSON & Markdown (secret-free)
+    exp_cur = client.get("/api/ops/export?scope=current&format=json")
+    assert exp_cur.status_code == 200
+    assert "attachment;" in exp_cur.headers["content-disposition"]
+    cur_json = exp_cur.json()
+    assert cur_json["scope"] == "current"
+    assert "secret-password" not in exp_cur.text
+    assert "test-agent-token" not in exp_cur.text
+
+    exp_anom_md = client.get("/api/ops/export?scope=anomalies&hours=72&format=markdown")
+    assert exp_anom_md.status_code == 200
+    assert "# CopyLee Infrastructure" in exp_anom_md.text
+
+    inc_id = inc.json()["id"]
+    exp_inc = client.get(f"/api/ops/export?incident_id={inc_id}&format=json")
+    assert exp_inc.status_code == 200
+    assert exp_inc.json()["scope"] == "incident"
+    assert exp_inc.json()["focusIncident"]["id"] == inc_id
