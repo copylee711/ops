@@ -1,0 +1,106 @@
+# CopyLee Ops — Declarative Monitor & Topology Configuration (Gatus-inspired)
+# Changes take effect on reload/restart.
+
+defaults:
+  interval_seconds: 30
+  timeout_seconds: 5
+  failure_threshold: 3
+  recovery_threshold: 2
+  repeat_alert_minutes: 60
+
+monitors:
+  - id: homepage
+    name: Homepage
+    group: Core Services
+    description: Personal portal, articles, notes, and API
+    type: http
+    target: https://copylee.cn/api/health
+    display_url: https://copylee.cn
+    expected_status: [200]
+    check_tls: true
+    public: true
+    host_id: gz
+
+  - id: cloud
+    name: Cloud Drive
+    group: Core Services
+    description: Private cloud storage and collaborative docs
+    type: http
+    target: https://cloud.copylee.cn/
+    display_url: https://cloud.copylee.cn
+    expected_status: [200]
+    check_tls: true
+    public: true
+    host_id: gz
+
+  - id: image
+    name: Image Host
+    group: Core Services
+    description: Static image hosting and upload endpoint
+    type: http
+    target: https://image.copylee.cn/
+    display_url: https://image.copylee.cn
+    expected_status: [200, 301, 302]
+    check_tls: true
+    public: true
+    host_id: gz
+
+  - id: dav
+    name: WebDAV
+    group: Core Services
+    description: WebDAV file sync gateway
+    type: http
+    target: https://dav.copylee.cn/
+    display_url: https://dav.copylee.cn
+    expected_status: [200, 401]
+    check_tls: true
+    public: true
+    host_id: gz
+
+  - id: parallax
+    name: Parallax
+    group: Projects
+    description: Hackathon project served via Xi'an compute node
+    type: http
+    target: https://parallax.copylee.cn/
+    display_url: https://parallax.copylee.cn
+    expected_status: [200]
+    check_tls: true
+    public: true
+    host_id: xa
+
+  - id: sftp
+    name: SFTP Gateway
+    group: Infrastructure
+    description: SFTP storage protocol listener on port 2022
+    type: tcp
+    target: 127.0.0.1:2022
+    public: false
+    host_id: gz
+
+  - id: xa-ssh-tunnel
+    name: Xi'an SSH Reverse Tunnel
+    group: Infrastructure
+    description: Reverse SSH tunnel gz:18081 -> xa:18080 (agent-tunnel)
+    type: http
+    target: http://127.0.0.1:18081/
+    expected_status: [200]
+    public: false
+    host_id: xa
+    is_tunnel: true
+
+hosts:
+  - id: gz
+    name: Alibaba Cloud ECS (Guangzhou)
+    role: Public Gateway & Core Services
+    region: cn-guangzhou
+    mode: local
+    specs: "2 vCPU · 1.6 GB RAM"
+
+  - id: xa
+    name: Xi'an Compute Node
+    role: NAT Compute & Parallax Host
+    region: cn-xian
+    mode: agent
+    specs: "8 vCPU · 8 GB RAM"
+    tunnel_monitor_id: xa-ssh-tunnel

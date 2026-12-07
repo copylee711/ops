@@ -1,0 +1,17 @@
+[Unit]
+Description=CopyLee Ops Lightweight Host Metrics Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/copylee-ops/agent.env
+ExecStart=/usr/bin/python3 /opt/copylee-ops/ops_agent.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

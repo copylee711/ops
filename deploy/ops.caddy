@@ -1,0 +1,69 @@
+# CopyLee Ops & Status Caddy configuration
+# Install to /etc/caddy/ops.caddy and import from /etc/caddy/Caddyfile
+
+ops.copylee.cn {
+    import access_log ops
+    encode zstd gzip
+    header X-Robots-Tag "noindex, nofollow"
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy strict-origin-when-cross-origin
+
+    handle /api/* {
+        reverse_proxy 127.0.0.1:9100
+    }
+
+    handle /assets/* {
+        root * /var/www/copylee-ops
+        @assetExists file {path}
+        handle @assetExists {
+            header Cache-Control "public, max-age=31536000, immutable"
+            file_server
+        }
+        handle {
+            header Cache-Control no-store
+            respond 404
+        }
+    }
+
+    handle {
+        root * /var/www/copylee-ops
+        header Cache-Control no-store
+        try_files {path} /index.html
+        file_server
+    }
+}
+
+status.copylee.cn {
+    import access_log status
+    encode zstd gzip
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy strict-origin-when-cross-origin
+
+    handle /api/status/* {
+        reverse_proxy 127.0.0.1:9100
+    }
+
+    handle /api/health {
+        reverse_proxy 127.0.0.1:9100
+    }
+
+    handle /assets/* {
+        root * /var/www/copylee-ops
+        @assetExists file {path}
+        handle @assetExists {
+            header Cache-Control "public, max-age=31536000, immutable"
+            file_server
+        }
+        handle {
+            header Cache-Control no-store
+            respond 404
+        }
+    }
+
+    handle {
+        root * /var/www/copylee-ops
+        header Cache-Control no-cache
+        rewrite * /status.html
+        file_server
+    }
+}
