@@ -226,3 +226,22 @@ def test_api_public_sanitization_and_ops_auth(temp_settings: Settings):
     assert exp_inc.status_code == 200
     assert exp_inc.json()["scope"] == "incident"
     assert exp_inc.json()["focusIncident"]["id"] == inc_id
+
+    # Multi-recipient alert email management
+    bad_rec = client.put(
+        "/api/ops/alerts/recipients",
+        headers={"X-CSRF-Token": csrf},
+        json={"recipients": ["not-an-email"]},
+    )
+    assert bad_rec.status_code == 422
+
+    ok_rec = client.put(
+        "/api/ops/alerts/recipients",
+        headers={"X-CSRF-Token": csrf},
+        json={"recipients": ["ops@example.com", "backup@example.com", "OPS@example.com"]},
+    )
+    assert ok_rec.status_code == 200
+    assert ok_rec.json()["recipients"] == ["ops@example.com", "backup@example.com"]
+
+    ov2 = client.get("/api/ops/overview").json()
+    assert ov2["alertConfig"]["recipients"] == ["ops@example.com", "backup@example.com"]

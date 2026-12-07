@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -47,6 +48,20 @@ class UpdateIncidentRequest(BaseModel):
 
 class TestEmailRequest(BaseModel):
     recipient: str | None = None
+
+
+class UpdateRecipientsRequest(BaseModel):
+    recipients: list[str] = Field(min_length=1, max_length=20)
+
+
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
+
+
+def get_effective_recipients(db: Database, settings: Settings) -> list[str]:
+    saved = db.get_setting("alert_recipients")
+    if isinstance(saved, list):
+        return [str(e).strip() for e in saved if str(e).strip()]
+    return settings.recipients
 
 
 @router.get("/auth/me")
@@ -175,6 +190,10 @@ async def ops_overview(request: Request) -> dict[str, Any]:
 
     incidents = db.list_incidents(public_only=False, limit=40)
     alerts = db.list_alert_events(limit=50)
+    effective_recipients = get_effective_recipients(db, settings)
+    smtp_ready = bool(
+        settings.smtp_host and settings.smtp_username and settings.smtp_password and effective_recipients
+    )
 
     return {
         "updatedAt": now,
@@ -186,12 +205,12 @@ async def ops_overview(request: Request) -> dict[str, Any]:
         "incidents": incidents,
         "alerts": alerts,
         "alertConfig": {
-            "smtpConfigured": settings.smtp_configured,
+            "smtpConfigured": smtp_ready,
             "smtpHost": settings.smtp_host,
             "smtpPort": settings.smtp_port,
             "smtpSecurity": settings.smtp_security,
             "smtpFrom": settings.smtp_from_address or settings.smtp_username,
-            "recipients": settings.recipients,
+            "recipients": effective_recipients,
             "cpuThreshold": settings.cpu_alert_threshold,
             "memoryThreshold": settings.memory_alert_threshold,
             "diskThreshold": settings.disk_alert_threshold,
@@ -260,12 +279,41 @@ async def update_incident(incident_id: int, body: UpdateIncidentRequest, request
     return {"ok": True}
 
 
+@router.put("/alerts/recipients")
+async def update_alert_recipients(body: UpdateRecipientsRequest, request: Request) -> dict[str, Any]:
+    require_admin(request, write=True)
+    db: Database = request.app.state.db
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in body.recipients:
+        email = raw.strip()
+        if not email:
+            continue
+        if not EMAIL_RE.match(email):
+            raise HTTPException(422, f"邮箱格式无效：{email}")
+        key = email.lower()
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(email)
+
+    if not cleaned:
+        raise HTTPException(422, "至少保留一个收件邮箱")
+
+    db.set_setting("alert_recipients", cleaned)
+    return {"ok": True, "recipients": cleaned}
+
+
 @router.post("/alerts/test")
 async def send_test_alert(body: TestEmailRequest, request: Request) -> dict[str, Any]:
     require_admin(request, write=True)
     db: Database = request.app.state.db
     settings: Settings = request.app.state.settings
-    recipients = [body.recipient.strip()] if body.recipient and body.recipient.strip() else None
+    recipients = (
+        [body.recipient.strip()]
+        if body.recipient and body.recipient.strip()
+        else get_effective_recipients(db, settings)
+    )
     subject, status, err = await send_alert_email(
         settings,
         severity="info",

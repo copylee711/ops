@@ -127,6 +127,12 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     window_start REAL NOT NULL,
     failures INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    updated_at REAL NOT NULL
+);
 """
 
 
@@ -603,3 +609,20 @@ class Database:
                 (since_ts, until_ts, limit),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def get_setting(self, key: str, default: Any = None) -> Any:
+        with self.connect() as conn:
+            row = conn.execute("SELECT value_json FROM app_settings WHERE key = ?", (key,)).fetchone()
+            if not row:
+                return default
+            return json.loads(row["value_json"])
+
+    def set_setting(self, key: str, value: Any) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value_json, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+                """,
+                (key, json.dumps(value, ensure_ascii=False), time.time()),
+            )

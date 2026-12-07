@@ -218,12 +218,19 @@ class AlertEngine:
         summary: str,
         details: list[tuple[str, str]],
     ) -> None:
+        saved_recipients = self.db.get_setting("alert_recipients")
+        recipients = (
+            [str(e).strip() for e in saved_recipients if str(e).strip()]
+            if isinstance(saved_recipients, list)
+            else self.settings.recipients
+        )
         subject, status, err = await send_alert_email(
             self.settings,
             severity=severity,
             title=title,
             summary=summary,
             details=details,
+            recipients=recipients,
         )
         self.db.record_alert_event(
             target_type=target_type,

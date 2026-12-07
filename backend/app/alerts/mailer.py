@@ -115,10 +115,11 @@ async def send_alert_email(
         summary=summary,
         details=details,
     )
-    if not settings.smtp_configured and not recipients:
+    to_list = recipients if recipients is not None else settings.recipients
+    if not (settings.smtp_host and settings.smtp_username and settings.smtp_password and to_list):
         return subject, "skipped", "SMTP or recipients not configured"
     try:
-        await asyncio.to_thread(send_smtp_sync, settings, subject, text_body, html_body, recipients)
+        await asyncio.to_thread(send_smtp_sync, settings, subject, text_body, html_body, to_list)
         return subject, "sent", ""
     except Exception as exc:
         return subject, "failed", str(exc)[:300]
