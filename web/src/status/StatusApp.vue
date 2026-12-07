@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import LangToggle from '../components/LangToggle.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import UptimeBar from '../components/UptimeBar.vue'
-import { apiFetch, formatTime, statusClass, statusLabel } from '../lib/api'
+import { apiFetch, formatTime, statusClass } from '../lib/api'
+import { useI18n } from '../lib/i18n'
+
+const { t, tStatus, tGroup, tServiceDesc, tIncStatus } = useI18n()
 
 const loading = ref(true)
 const fetchError = ref('')
@@ -22,22 +26,46 @@ async function load() {
 
 const banner = computed(() => {
   if (fetchError.value) {
-    return { cls: 'warn', title: 'Monitoring Unavailable', desc: 'Unable to reach status backend. Displayed data may be stale.' }
+    return {
+      cls: 'warn',
+      title: t('statusPage.banner.unavailable.title'),
+      desc: t('statusPage.banner.unavailable.desc'),
+    }
   }
   const ov = data.value?.overall || 'unknown'
   if (ov === 'operational') {
-    return { cls: 'ok', title: 'All Systems Operational', desc: 'All monitored services are running normally.' }
+    return {
+      cls: 'ok',
+      title: t('statusPage.banner.operational.title'),
+      desc: t('statusPage.banner.operational.desc'),
+    }
   }
   if (ov === 'degraded') {
-    return { cls: 'warn', title: 'Partial System Degradation', desc: 'Some services are experiencing elevated latency or intermittent errors.' }
+    return {
+      cls: 'warn',
+      title: t('statusPage.banner.degraded.title'),
+      desc: t('statusPage.banner.degraded.desc'),
+    }
   }
   if (ov === 'outage') {
-    return { cls: 'err', title: 'Service Outage Detected', desc: 'One or more services are currently unavailable.' }
+    return {
+      cls: 'err',
+      title: t('statusPage.banner.outage.title'),
+      desc: t('statusPage.banner.outage.desc'),
+    }
   }
   if (ov === 'maintenance') {
-    return { cls: 'maint', title: 'Scheduled Maintenance', desc: 'Planned maintenance is currently in progress.' }
+    return {
+      cls: 'maint',
+      title: t('statusPage.banner.maintenance.title'),
+      desc: t('statusPage.banner.maintenance.desc'),
+    }
   }
-  return { cls: 'neutral', title: 'Initializing Checks', desc: 'Collecting initial health metrics.' }
+  return {
+    cls: 'neutral',
+    title: t('statusPage.banner.unknown.title'),
+    desc: t('statusPage.banner.unknown.desc'),
+  }
 })
 
 const groupedServices = computed(() => {
@@ -66,19 +94,21 @@ onUnmounted(() => {
       <div class="st-brand">
         <div class="logo-mark">C</div>
         <div>
-          <div class="st-title">CopyLee Status</div>
+          <div class="st-title">{{ t('statusPage.title') }}</div>
           <div class="st-sub mono">status.copylee.cn</div>
         </div>
       </div>
       <div class="st-actions">
-        <span v-if="data?.updatedAt" class="updated mono">Updated {{ formatTime(data.updatedAt) }}</span>
-        <button class="btn btn-sm" @click="load">Refresh</button>
+        <span v-if="data?.updatedAt" class="updated mono">
+          {{ t('common.updated', { time: formatTime(data.updatedAt) }) }}
+        </span>
+        <button class="btn btn-sm" @click="load">{{ t('common.refresh') }}</button>
+        <LangToggle />
         <ThemeToggle />
       </div>
     </header>
 
     <main class="st-main">
-      <!-- Overall Banner -->
       <section class="banner card" :class="banner.cls">
         <div class="banner-row">
           <span class="banner-dot" :class="banner.cls" />
@@ -89,13 +119,12 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <div v-if="loading && !data" class="empty">Loading service status...</div>
+      <div v-if="loading && !data" class="empty">{{ t('common.loading') }}</div>
 
-      <!-- Service Groups -->
       <section v-for="[groupName, services] in groupedServices" :key="groupName" class="group-section">
         <div class="group-head">
-          <h2>{{ groupName }}</h2>
-          <span class="group-hint">Uptime over the past 90 days</span>
+          <h2>{{ tGroup(groupName) }}</h2>
+          <span class="group-hint">{{ t('statusPage.uptime90Hint') }}</span>
         </div>
 
         <div class="card svc-list">
@@ -106,13 +135,13 @@ onUnmounted(() => {
                   {{ svc.name }}
                 </a>
                 <span v-else class="svc-name">{{ svc.name }}</span>
-                <span class="svc-desc">{{ svc.description }}</span>
+                <span class="svc-desc">{{ tServiceDesc(svc.id, svc.description) }}</span>
               </div>
               <div class="svc-right">
                 <span v-if="svc.avgLatencyMs != null" class="mono lat">{{ svc.avgLatencyMs }} ms</span>
                 <span class="pill" :class="statusClass(svc.status)">
                   <span class="dot" :class="statusClass(svc.status)" />
-                  {{ statusLabel(svc.status) }}
+                  {{ tStatus(svc.status) }}
                 </span>
               </div>
             </div>
@@ -120,39 +149,40 @@ onUnmounted(() => {
             <div class="svc-bar">
               <UptimeBar :days="svc.days" :height="26" />
               <div class="bar-legend mono">
-                <span>90 days ago</span>
-                <span>{{ svc.uptime90d != null ? `${svc.uptime90d.toFixed(2)}% uptime` : 'Collecting data' }}</span>
-                <span>Today</span>
+                <span>{{ t('common.daysAgo90') }}</span>
+                <span>
+                  {{ svc.uptime90d != null ? t('common.uptimePct', { pct: svc.uptime90d.toFixed(2) }) : t('common.collecting') }}
+                </span>
+                <span>{{ t('common.today') }}</span>
               </div>
             </div>
 
             <div v-if="svc.maintenanceNote" class="maint-note">
-              Maintenance: {{ svc.maintenanceNote }}
+              {{ t('statusPage.maintenancePrefix') }}{{ svc.maintenanceNote }}
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Past Incidents -->
       <section class="group-section">
         <div class="group-head">
-          <h2>Past Incidents</h2>
+          <h2>{{ t('statusPage.pastIncidents') }}</h2>
         </div>
         <div v-if="!data?.incidents?.length" class="card empty-inc">
-          No incidents reported.
+          {{ t('statusPage.noIncidents') }}
         </div>
         <div v-else class="inc-list">
           <article v-for="inc in data.incidents" :key="inc.id" class="card inc-card">
             <div class="inc-top">
               <span class="inc-title">{{ inc.title }}</span>
               <span class="pill" :class="inc.status === 'resolved' ? 'ok' : statusClass(inc.severity)">
-                {{ inc.status }}
+                {{ tIncStatus(inc.status) }}
               </span>
             </div>
             <p v-if="inc.message" class="inc-msg">{{ inc.message }}</p>
             <div class="inc-time mono">
-              <span>Started: {{ formatTime(inc.startedAt) }}</span>
-              <span v-if="inc.resolvedAt">Resolved: {{ formatTime(inc.resolvedAt) }}</span>
+              <span>{{ t('statusPage.started') }}: {{ formatTime(inc.startedAt) }}</span>
+              <span v-if="inc.resolvedAt">{{ t('statusPage.resolved') }}: {{ formatTime(inc.resolvedAt) }}</span>
             </div>
           </article>
         </div>
@@ -160,7 +190,7 @@ onUnmounted(() => {
     </main>
 
     <footer class="st-footer">
-      <span>© 2026 CopyLee · Powered by CopyLee Infrastructure</span>
+      <span>{{ t('statusPage.footer') }}</span>
       <a href="https://copylee.cn" target="_blank" rel="noopener">copylee.cn</a>
     </footer>
   </div>
@@ -208,7 +238,7 @@ onUnmounted(() => {
 .st-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .updated {
   font-size: 12px;
@@ -264,10 +294,9 @@ onUnmounted(() => {
 }
 .group-head h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--muted);
 }
 .group-hint {
@@ -320,7 +349,7 @@ a.svc-name:hover {
 .bar-legend {
   display: flex;
   justify-content: space-between;
-  margin-top: 6px;
+  margin-top: 4px;
   font-size: 11px;
   color: var(--faint);
 }

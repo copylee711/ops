@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import LangToggle from '../components/LangToggle.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import { apiFetch, formatTime, setCsrfToken } from '../lib/api'
+import { useI18n } from '../lib/i18n'
 import AlertsTab from './components/AlertsTab.vue'
 import IncidentsTab from './components/IncidentsTab.vue'
 import LoginView from './components/LoginView.vue'
 import OverviewTab from './components/OverviewTab.vue'
 import ServersTab from './components/ServersTab.vue'
 import ServicesTab from './components/ServicesTab.vue'
+
+const { t } = useI18n()
 
 const checkingAuth = ref(true)
 const authenticated = ref(false)
@@ -21,11 +25,11 @@ const loadError = ref('')
 let timer: number | undefined
 
 const tabs = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'services', label: 'Services' },
-  { id: 'servers', label: 'Servers' },
-  { id: 'incidents', label: 'Incidents' },
-  { id: 'alerts', label: 'Alerts' },
+  { id: 'overview', key: 'ops.nav.overview' },
+  { id: 'services', key: 'ops.nav.services' },
+  { id: 'servers', key: 'ops.nav.servers' },
+  { id: 'incidents', key: 'ops.nav.incidents' },
+  { id: 'alerts', key: 'ops.nav.alerts' },
 ] as const
 
 async function loadOverview() {
@@ -89,7 +93,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="checkingAuth" class="boot">Loading CopyLee Ops...</div>
+  <div v-if="checkingAuth" class="boot">{{ t('ops.boot') }}</div>
 
   <LoginView
     v-else-if="!authenticated"
@@ -103,43 +107,46 @@ onUnmounted(() => {
         <div class="brand">
           <div class="mark">C</div>
           <span class="brand-name">CopyLee Ops</span>
-          <span class="pill neutral">Private</span>
+          <span class="pill neutral">{{ t('common.private') }}</span>
         </div>
 
         <nav class="nav">
           <button
-            v-for="t in tabs"
-            :key="t.id"
+            v-for="tab in tabs"
+            :key="tab.id"
             type="button"
             class="nav-btn"
-            :class="{ active: activeTab === t.id }"
-            @click="activeTab = t.id"
+            :class="{ active: activeTab === tab.id }"
+            @click="activeTab = tab.id"
           >
-            {{ t.label }}
+            {{ t(tab.key) }}
           </button>
         </nav>
 
         <div class="header-right">
           <a class="btn btn-sm" :href="data?.statusUrl || 'https://status.copylee.cn'" target="_blank" rel="noopener">
-            Status Page ↗
+            {{ t('common.statusPage') }} ↗
           </a>
-          <button class="btn btn-sm" @click="loadOverview">Refresh</button>
+          <button class="btn btn-sm" @click="loadOverview">{{ t('common.refresh') }}</button>
+          <LangToggle />
           <ThemeToggle />
-          <button class="btn btn-sm" @click="logout">Sign out</button>
+          <button class="btn btn-sm" @click="logout">{{ t('common.signOut') }}</button>
         </div>
       </div>
     </header>
 
     <main class="ops-main">
       <div class="meta-bar mono">
-        <span>Operator: {{ username }} ({{ authSource }})</span>
-        <span v-if="data?.updatedAt">Last sync: {{ formatTime(data.updatedAt) }}</span>
+        <span>
+          {{ t('ops.operator') }}: {{ username }} ({{ t(`ops.authSource.${authSource}`) }})
+        </span>
+        <span v-if="data?.updatedAt">{{ t('ops.lastSync') }}: {{ formatTime(data.updatedAt) }}</span>
       </div>
 
       <div v-if="loadError" class="card err-banner">{{ loadError }}</div>
 
       <template v-if="data">
-        <OverviewTab v-if="activeTab === 'overview'" :data="data" @navigate="(t: any) => (activeTab = t)" />
+        <OverviewTab v-if="activeTab === 'overview'" :data="data" @navigate="(tab: any) => (activeTab = tab)" />
         <ServicesTab v-else-if="activeTab === 'services'" :data="data" @refresh="loadOverview" />
         <ServersTab v-else-if="activeTab === 'servers'" :data="data" />
         <IncidentsTab v-else-if="activeTab === 'incidents'" :data="data" @refresh="loadOverview" />

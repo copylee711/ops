@@ -20,6 +20,16 @@ a {
   text-decoration: none;
 }
 
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
 button,
 input,
 select,
@@ -48,6 +58,7 @@ textarea {
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
+  white-space: nowrap;
 }
 
 .pill.ok {
@@ -106,6 +117,7 @@ textarea {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: opacity 0.15s, border-color 0.15s, background 0.15s;
 }
 .btn:hover:not(:disabled) {
@@ -125,8 +137,9 @@ textarea {
   border-color: var(--btn-bg);
 }
 .btn-sm {
-  padding: 5px 10px;
-  font-size: 12px;
+  height: 34px;
+  padding: 0 11px;
+  font-size: 12.5px;
 }
 
 .input,
@@ -140,10 +153,45 @@ textarea {
   color: var(--text);
   font-size: 13.5px;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 .input:focus,
 .select:focus,
 .textarea:focus {
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-shadow);
+}
+.textarea {
+  resize: vertical;
+}
+
+/* Monochrome custom checkbox matching CopyLee design */
+input[type='checkbox'].cb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--bg);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+  flex-shrink: 0;
+}
+input[type='checkbox'].cb:hover {
   border-color: var(--text);
+}
+input[type='checkbox'].cb:checked {
+  background: var(--btn-bg);
+  border-color: var(--btn-bg);
+}
+input[type='checkbox'].cb:checked::after {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border-left: 1.8px solid var(--btn-fg);
+  border-bottom: 1.8px solid var(--btn-fg);
+  transform: rotate(-45deg) translateY(-1px);
 }

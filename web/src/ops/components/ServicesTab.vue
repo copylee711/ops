@@ -2,7 +2,10 @@
 import { ref } from 'vue'
 import Sparkline from '../../components/Sparkline.vue'
 import UptimeBar from '../../components/UptimeBar.vue'
-import { apiFetch, formatTime, statusClass, statusLabel } from '../../lib/api'
+import { apiFetch, formatTime, statusClass } from '../../lib/api'
+import { useI18n } from '../../lib/i18n'
+
+const { t, tStatus } = useI18n()
 
 defineProps<{
   data: any
@@ -20,7 +23,9 @@ async function probeNow(id: string) {
   feedback.value = ''
   try {
     const res = await apiFetch<any>(`/api/ops/monitors/${id}/check`, { method: 'POST' })
-    feedback.value = `Probed ${id}: ${res.ok ? 'OK' : 'FAIL'} (${res.latencyMs ?? '—'} ms)`
+    feedback.value = res.ok
+      ? t('services.probedOk', { id, lat: res.latencyMs ?? '—' })
+      : t('services.probedFail', { id, lat: res.latencyMs ?? '—' })
     emit('refresh')
   } catch (e: any) {
     feedback.value = e?.message || 'Probe failed'
@@ -52,12 +57,11 @@ async function toggleMaintenance(m: any) {
   <div class="stack">
     <div v-if="feedback" class="card toast mono">{{ feedback }}</div>
 
-    <!-- Monitors List -->
     <div class="card section">
       <div class="sec-head">
         <div>
-          <h2>Monitored Services & Probes</h2>
-          <p>HTTP, TCP, and SSH reverse tunnel checks (30s interval, 3-fail outage / 2-pass recovery)</p>
+          <h2>{{ t('services.title') }}</h2>
+          <p>{{ t('services.sub') }}</p>
         </div>
       </div>
 
@@ -68,7 +72,7 @@ async function toggleMaintenance(m: any) {
               <div class="mon-title-line">
                 <span class="mon-name">{{ m.name }}</span>
                 <span class="pill neutral mono">{{ m.type.toUpperCase() }}</span>
-                <span class="pill neutral">{{ m.public ? 'Public' : 'Internal' }}</span>
+                <span class="pill neutral">{{ m.public ? t('common.public') : t('common.internal') }}</span>
                 <span class="pill neutral mono">node:{{ m.hostId }}</span>
               </div>
               <div class="mon-target mono">{{ m.target }}</div>
@@ -76,42 +80,43 @@ async function toggleMaintenance(m: any) {
             <div class="mon-actions">
               <span class="pill" :class="statusClass(m.status)">
                 <span class="dot" :class="statusClass(m.status)" />
-                {{ statusLabel(m.status) }}
+                {{ tStatus(m.status) }}
               </span>
               <button class="btn btn-sm" :disabled="busyId === m.id" @click="probeNow(m.id)">
-                Probe Now
+                {{ t('services.probeNow') }}
               </button>
               <button class="btn btn-sm" :disabled="busyId === m.id" @click="toggleMaintenance(m)">
-                {{ m.status === 'maintenance' ? 'End Maint' : 'Maint 1h' }}
+                {{ m.status === 'maintenance' ? t('services.maintEnd') : t('services.maintStart') }}
               </button>
             </div>
           </div>
 
           <div class="mon-metrics">
             <div class="mon-bar">
-              <div class="sub-lbl">30-Day Uptime ({{ m.uptime30d != null ? `${m.uptime30d.toFixed(2)}%` : '—' }})</div>
+              <div class="sub-lbl">
+                {{ t('services.uptime30') }} ({{ m.uptime30d != null ? `${m.uptime30d.toFixed(2)}%` : '—' }})
+              </div>
               <UptimeBar :days="m.days" :height="22" />
             </div>
             <div class="mon-spark">
               <div class="sub-lbl mono">
-                Latency: {{ m.lastLatencyMs != null ? `${m.lastLatencyMs} ms` : '—' }}
+                {{ t('services.latency') }}: {{ m.lastLatencyMs != null ? `${m.lastLatencyMs} ms` : '—' }}
                 <span v-if="m.lastStatusCode"> · HTTP {{ m.lastStatusCode }}</span>
               </div>
               <Sparkline :values="(m.recent || []).map((r: any) => r.latency_ms)" :height="26" />
             </div>
           </div>
 
-          <div v-if="m.lastError" class="mon-err mono">Last error: {{ m.lastError }}</div>
+          <div v-if="m.lastError" class="mon-err mono">{{ t('services.lastError') }}: {{ m.lastError }}</div>
         </div>
       </div>
     </div>
 
-    <!-- SSL Certificates -->
     <div class="card section">
       <div class="sec-head">
         <div>
-          <h2>HTTPS Certificates</h2>
-          <p>Automatic TLS expiration monitoring (warning alert &lt; 14 days)</p>
+          <h2>{{ t('services.certsTitle') }}</h2>
+          <p>{{ t('services.certsSub') }}</p>
         </div>
       </div>
 
@@ -119,11 +124,11 @@ async function toggleMaintenance(m: any) {
         <table class="tbl">
           <thead>
             <tr>
-              <th>Service</th>
-              <th>Subject</th>
-              <th>Issuer</th>
-              <th>Expires</th>
-              <th>Days Left</th>
+              <th>{{ t('services.col.service') }}</th>
+              <th>{{ t('services.col.subject') }}</th>
+              <th>{{ t('services.col.issuer') }}</th>
+              <th>{{ t('services.col.expires') }}</th>
+              <th>{{ t('services.col.daysLeft') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -151,109 +156,33 @@ async function toggleMaintenance(m: any) {
 </template>
 
 <style scoped>
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.toast {
-  padding: 10px 14px;
-  font-size: 12.5px;
-  background: var(--bg-subtle);
-}
-.section {
-  overflow: hidden;
-}
-.sec-head {
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--line);
-}
-.sec-head h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-.sec-head p {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.mon-row {
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--line);
-}
+.stack { display: flex; flex-direction: column; gap: 18px; }
+.toast { padding: 10px 14px; font-size: 12.5px; background: var(--bg-subtle); }
+.section { overflow: hidden; }
+.sec-head { padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.sec-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.sec-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.mon-row { padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .mon-row:last-child { border-bottom: none; }
-.mon-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.mon-title-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.mon-name {
-  font-weight: 600;
-  font-size: 14.5px;
-}
-.mon-target {
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.mon-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.mon-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.mon-title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mon-name { font-weight: 600; font-size: 14.5px; }
+.mon-target { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.mon-actions { display: flex; align-items: center; gap: 8px; }
 .mon-metrics {
   margin-top: 12px;
   display: grid;
   grid-template-columns: 1.5fr 1fr;
-  gap: 16px;
-  align-items: end;
+  gap: 20px;
+  align-items: start;
 }
-@media (max-width: 720px) {
-  .mon-metrics { grid-template-columns: 1fr; }
-}
-.sub-lbl {
-  font-size: 11.5px;
-  color: var(--muted);
-  margin-bottom: 5px;
-}
-.mon-err {
-  margin-top: 10px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--err-soft);
-  color: var(--err);
-  font-size: 12px;
-}
-.table-wrap {
-  overflow-x: auto;
-}
-.tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.tbl th,
-.tbl td {
-  text-align: left;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
-}
-.tbl th {
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  font-weight: 600;
-}
+@media (max-width: 720px) { .mon-metrics { grid-template-columns: 1fr; } }
+.sub-lbl { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.mon-err { margin-top: 10px; padding: 7px 10px; border-radius: 8px; background: var(--err-soft); color: var(--err); font-size: 12px; }
+.table-wrap { overflow-x: auto; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th, .tbl td { text-align: left; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.tbl th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
 .tbl tr:last-child td { border-bottom: none; }
 .bold { font-weight: 600; }
 .muted { color: var(--muted); }

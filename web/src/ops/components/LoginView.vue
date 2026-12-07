@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import LangToggle from '../../components/LangToggle.vue'
+import ThemeToggle from '../../components/ThemeToggle.vue'
 import { apiFetch } from '../../lib/api'
+import { useI18n } from '../../lib/i18n'
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (e: 'authenticated', payload: { username: string; authSource: string; csrfToken: string }): void
@@ -25,7 +30,7 @@ async function submit() {
     })
     emit('authenticated', res)
   } catch (e: any) {
-    error.value = e?.message || '登录失败'
+    error.value = e?.message || t('login.failed')
   } finally {
     submitting.value = false
   }
@@ -34,33 +39,37 @@ async function submit() {
 
 <template>
   <div class="login-wrap">
+    <div class="top-tools">
+      <LangToggle />
+      <ThemeToggle />
+    </div>
     <form class="card login-card" @submit.prevent="submit">
       <div class="login-brand">
         <div class="mark">C</div>
         <div>
           <div class="title">CopyLee Ops</div>
-          <div class="sub">Private Infrastructure Console</div>
+          <div class="sub">{{ t('login.subtitle') }}</div>
         </div>
       </div>
 
       <label class="field">
-        <span>Admin Username</span>
+        <span>{{ t('login.username') }}</span>
         <input v-model="username" class="input" autocomplete="username" required />
       </label>
 
       <label class="field">
-        <span>Password</span>
+        <span>{{ t('login.password') }}</span>
         <input v-model="password" type="password" class="input" autocomplete="current-password" required />
       </label>
 
       <div v-if="error" class="err-msg">{{ error }}</div>
 
       <button class="btn btn-primary full" type="submit" :disabled="submitting">
-        {{ submitting ? 'Signing in...' : 'Sign in to Ops Console' }}
+        {{ submitting ? t('login.submitting') : t('login.submit') }}
       </button>
 
       <p v-if="homepageBridgeEnabled" class="bridge-note">
-        已启用主站管理员会话联动：若已在 <code>copylee.cn</code> 登录管理员账号，刷新页面将自动免密进入；主站异常时仍可使用上方独立凭据登录。
+        {{ t('login.bridgeNote') }}
       </p>
     </form>
   </div>
@@ -73,6 +82,14 @@ async function submit() {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  position: relative;
+}
+.top-tools {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  display: flex;
+  gap: 8px;
 }
 .login-card {
   width: 100%;
@@ -97,14 +114,8 @@ async function submit() {
   font-weight: 700;
   font-size: 18px;
 }
-.title {
-  font-size: 18px;
-  font-weight: 600;
-}
-.sub {
-  font-size: 12.5px;
-  color: var(--muted);
-}
+.title { font-size: 18px; font-weight: 600; }
+.sub { font-size: 12.5px; color: var(--muted); }
 .field {
   display: flex;
   flex-direction: column;
@@ -121,10 +132,7 @@ async function submit() {
   color: var(--err);
   font-size: 13px;
 }
-.full {
-  width: 100%;
-  padding: 10px;
-}
+.full { width: 100%; padding: 10px; }
 .bridge-note {
   margin: 16px 0 0;
   font-size: 12px;

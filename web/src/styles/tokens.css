@@ -9,7 +9,7 @@
   --muted: #6b7280;
   --faint: #9ca3af;
   --line: rgba(17, 24, 39, 0.08);
-  --line-strong: rgba(17, 24, 39, 0.22);
+  --line-strong: rgba(17, 24, 39, 0.2);
 
   --accent: #3b6ef5;
   --accent-soft: rgba(59, 110, 245, 0.1);
@@ -21,11 +21,13 @@
   --err-soft: rgba(220, 38, 38, 0.1);
   --maint: #2563eb;
   --maint-soft: rgba(37, 99, 235, 0.1);
-  --nodata: rgba(17, 24, 39, 0.12);
+  --nodata: rgba(17, 24, 39, 0.11);
 
   --header-bg: rgba(252, 252, 253, 0.82);
   --btn-bg: #111114;
   --btn-fg: #ffffff;
+  --field-focus-border: rgba(17, 24, 39, 0.34);
+  --field-focus-shadow: inset 0 0 0 1px rgba(17, 24, 39, 0.06), 0 6px 18px -10px rgba(17, 24, 39, 0.28);
 
   --radius: 14px;
   --radius-sm: 10px;
@@ -45,7 +47,7 @@
   --muted: #9097a3;
   --faint: #656c78;
   --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.24);
+  --line-strong: rgba(255, 255, 255, 0.22);
 
   --accent: #6d93ff;
   --accent-soft: rgba(109, 147, 255, 0.16);
@@ -57,9 +59,11 @@
   --err-soft: rgba(239, 68, 68, 0.16);
   --maint: #60a5fa;
   --maint-soft: rgba(96, 165, 250, 0.16);
-  --nodata: rgba(255, 255, 255, 0.12);
+  --nodata: rgba(255, 255, 255, 0.11);
 
   --header-bg: rgba(12, 13, 16, 0.78);
   --btn-bg: #f3f4f6;
   --btn-fg: #111114;
+  --field-focus-border: rgba(255, 255, 255, 0.34);
+  --field-focus-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 6px 18px -8px rgba(0, 0, 0, 0.65);
 }

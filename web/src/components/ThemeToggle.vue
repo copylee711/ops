@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useI18n } from '../lib/i18n'
 
+const { t } = useI18n()
 const theme = ref<'light' | 'dark'>('light')
 
 function apply(next: 'light' | 'dark') {
@@ -24,7 +26,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <button class="theme-btn" type="button" @click="toggle" :title="theme === 'dark' ? 'Switch to light' : 'Switch to dark'">
+  <button
+    class="theme-btn"
+    type="button"
+    @click="toggle"
+    :title="theme === 'dark' ? t('common.switchLight') : t('common.switchDark')"
+  >
     <svg v-if="theme === 'dark'" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
