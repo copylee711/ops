@@ -245,3 +245,45 @@ def test_api_public_sanitization_and_ops_auth(temp_settings: Settings):
 
     ov2 = client.get("/api/ops/overview").json()
     assert ov2["alertConfig"]["recipients"] == ["ops@example.com", "backup@example.com"]
+
+
+def test_cli_snapshot_export(temp_settings: Settings, tmp_path: Path, capsys):
+    from app.cli import main as cli_main
+
+    env_file = tmp_path / "cli.env"
+    env_file.write_text(
+        f"OPS_DATA_DIR={temp_settings.data_dir.as_posix()}\n"
+        f"OPS_MONITORS_FILE={temp_settings.monitors_file.as_posix()}\n"
+        "OPS_ADMIN_PASSWORD=top-secret-password\n",
+        encoding="utf-8",
+    )
+    # Initialize DB
+    Database(temp_settings.db_path)
+
+    rc = cli_main(["--env-file", str(env_file), "--scope", "current", "--format", "markdown"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "# CopyLee Infrastructure" in out
+    assert "top-secret-password" not in out
+
+    out_file = tmp_path / "snap.json"
+    rc2 = cli_main(
+        [
+            "--env-file",
+            str(env_file),
+            "--scope",
+            "recent",
+            "--hours",
+            "6",
+            "--format",
+            "json",
+            "--summary-only",
+            "-o",
+            str(out_file),
+        ]
+    )
+    assert rc2 == 0
+    assert out_file.exists()
+    content = out_file.read_text(encoding="utf-8")
+    assert '"scope": "recent"' in content
+    assert "top-secret-password" not in content

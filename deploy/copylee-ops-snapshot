@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /opt/copylee-ops/backend
+exec /opt/copylee-ops/backend/.venv/bin/python -m app.cli "$@"

@@ -31,4 +31,23 @@ npm run dev
 
 ## Production Deployment
 
-See `deploy/` for systemd services (`copylee-ops.service`, `copylee-ops-agent.service`), Caddy config (`ops.caddy`), and environment template (`ops.env.example`).
+See `deploy/` for systemd services (`copylee-ops.service`, `copylee-ops-agent.service`), Caddy config (`ops.caddy`), CLI wrapper (`copylee-ops-snapshot`), and environment template (`ops.env.example`).
+
+### Server-Side Snapshot CLI (for AI Agents & SSH Ops)
+
+```bash
+# Current status as Markdown to stdout
+copylee-ops-snapshot
+
+# Recent 6h summary (compact JSON, ideal for AI agents)
+copylee-ops-snapshot --scope recent --hours 6 --format json --summary-only
+
+# Anomaly-only report over the past 7 days
+copylee-ops-snapshot --scope anomalies --hours 168 --format md
+
+# Export +/-15m diagnostic window around a specific incident ID to a file
+copylee-ops-snapshot --incident 1 --format json -o /tmp/incident-1.json
+
+# Run fresh live probes first before exporting
+copylee-ops-snapshot --live
+```
