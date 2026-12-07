@@ -287,3 +287,50 @@ def test_cli_snapshot_export(temp_settings: Settings, tmp_path: Path, capsys):
     content = out_file.read_text(encoding="utf-8")
     assert '"scope": "recent"' in content
     assert "top-secret-password" not in content
+
+
+@pytest.mark.asyncio
+async def test_depends_on_suppresses_downstream_alert(temp_settings: Settings, monkeypatch):
+    sent: list[dict] = []
+
+    async def fake_send(settings, *, severity, title, summary, details, recipients=None):
+        sent.append({"severity": severity, "title": title, "details": details})
+        return f"[{severity.upper()}] {title}", "sent", ""
+
+    monkeypatch.setattr("app.alerts.engine.send_alert_email", fake_send)
+
+    db = Database(temp_settings.db_path)
+    tunnel = MonitorSpec(
+        id="xa-ssh-tunnel",
+        name="Xi'an SSH Tunnel",
+        group="Infrastructure",
+        type="http",
+        target="http://127.0.0.1:18081/healthz",
+        failure_threshold=2,
+        recovery_threshold=2,
+    )
+    parallax = MonitorSpec(
+        id="parallax",
+        name="Parallax",
+        group="Projects",
+        type="http",
+        target="https://parallax.copylee.cn/healthz",
+        depends_on=["xa-ssh-tunnel"],
+        failure_threshold=2,
+        recovery_threshold=2,
+    )
+    engine = AlertEngine(db, temp_settings, monitors=[tunnel, parallax])
+
+    # Upstream tunnel fails 2 times -> outage + 1 email mentioning affected downstream Parallax
+    await engine.process_monitor_probe(tunnel, ProbeOutcome(ok=False, latency_ms=10, error="refused"), now=2000)
+    await engine.process_monitor_probe(tunnel, ProbeOutcome(ok=False, latency_ms=10, error="refused"), now=2030)
+    assert len(sent) == 1
+    assert any("Parallax" in v for _, v in sent[0]["details"])
+
+    # Downstream parallax fails 2 times while tunnel is in outage -> NO second email!
+    await engine.process_monitor_probe(parallax, ProbeOutcome(ok=False, latency_ms=50, error="502"), now=2031)
+    st = await engine.process_monitor_probe(parallax, ProbeOutcome(ok=False, latency_ms=50, error="502"), now=2061)
+    assert st["status"] == "outage"
+    assert len(sent) == 1
+    events = db.list_alert_events()
+    assert any(e["delivery_status"] == "suppressed" and e["target_id"] == "parallax" for e in events)

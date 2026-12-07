@@ -21,11 +21,23 @@ def _format_duration(seconds: float) -> str:
 
 
 class AlertEngine:
-    """State-machine alerting engine with deduplication, recovery confirmation, and maintenance mute."""
+    """State-machine alerting engine with dependency suppression, recovery confirmation, and maintenance mute."""
 
-    def __init__(self, db: Database, settings: Settings):
+    def __init__(self, db: Database, settings: Settings, monitors: list[MonitorSpec] | None = None):
         self.db = db
         self.settings = settings
+        self.monitors = monitors or []
+
+    def _find_down_upstream(self, spec: MonitorSpec) -> list[str]:
+        down: list[str] = []
+        for dep_id in spec.depends_on:
+            dep_state = self.db.get_monitor_state(dep_id)
+            if dep_state["status"] == "outage":
+                down.append(dep_id)
+        return down
+
+    def _downstream_names(self, monitor_id: str) -> list[str]:
+        return [m.name for m in self.monitors if monitor_id in m.depends_on]
 
     async def process_monitor_probe(self, spec: MonitorSpec, outcome: ProbeOutcome, now: float | None = None) -> dict[str, Any]:
         ts = now if now is not None else time.time()
@@ -80,9 +92,14 @@ class AlertEngine:
                 if prev_status != "outage":
                     state["outage_started_at"] = ts
                     if not in_maintenance:
+                        down_deps = self._find_down_upstream(spec)
                         self.db.create_incident(
                             title=f"{spec.name} 服务异常",
-                            message=f"连续 {spec.failure_threshold} 次健康检查失败：{outcome.error or '无响应'}",
+                            message=(
+                                f"受上游依赖异常（{', '.join(down_deps)}）影响：{outcome.error or '无响应'}"
+                                if down_deps
+                                else f"连续 {spec.failure_threshold} 次健康检查失败：{outcome.error or '无响应'}"
+                            ),
                             severity="critical",
                             status="investigating",
                             monitor_id=spec.id,
@@ -91,25 +108,42 @@ class AlertEngine:
                             started_at=ts,
                         )
                         state["last_alert_at"] = ts
-                        await self._dispatch(
-                            target_type="monitor",
-                            target_id=spec.id,
-                            severity="critical",
-                            event_type="outage",
-                            title=f"{spec.name} 服务不可用",
-                            summary=f"{spec.name} 连续 {spec.failure_threshold} 次探测失败，已触发故障告警。",
-                            details=[
+                        if down_deps:
+                            # Suppress duplicate email when root-cause upstream is already alerting
+                            self.db.record_alert_event(
+                                target_type="monitor",
+                                target_id=spec.id,
+                                severity="critical",
+                                event_type="outage_suppressed",
+                                subject=f"[SUPPRESSED] {spec.name} 服务不可用（根因：{', '.join(down_deps)}）",
+                                body=f"已抑制重复告警：上游依赖 {', '.join(down_deps)} 已处于中断状态。",
+                                delivery_status="suppressed",
+                                delivery_error="",
+                            )
+                        else:
+                            details = [
                                 ("服务名称", spec.name),
                                 ("监控目标", spec.display_url or spec.target),
                                 ("失败原因", outcome.error or "连接失败"),
                                 ("状态码", str(outcome.status_code) if outcome.status_code else "-"),
                                 ("所属节点", spec.host_id),
-                            ],
-                        )
+                            ]
+                            affected = self._downstream_names(spec.id)
+                            if affected:
+                                details.append(("受影响下游服务", ", ".join(affected)))
+                            await self._dispatch(
+                                target_type="monitor",
+                                target_id=spec.id,
+                                severity="critical",
+                                event_type="outage",
+                                title=f"{spec.name} 服务不可用",
+                                summary=f"{spec.name} 连续 {spec.failure_threshold} 次探测失败，已触发故障告警。",
+                                details=details,
+                            )
                 elif not in_maintenance:
-                    # Repeat reminder every repeat_alert_minutes while still in outage
+                    # Repeat reminder every repeat_alert_minutes while still in outage (unless suppressed by upstream)
                     last_alert = state.get("last_alert_at") or 0
-                    if (ts - float(last_alert)) >= spec.repeat_alert_minutes * 60:
+                    if (ts - float(last_alert)) >= spec.repeat_alert_minutes * 60 and not self._find_down_upstream(spec):
                         duration = _format_duration(ts - (state["outage_started_at"] or ts))
                         state["last_alert_at"] = ts
                         await self._dispatch(

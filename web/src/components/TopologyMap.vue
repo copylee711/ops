@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { statusClass } from '../lib/api'
+import { formatUptimeSec, statusClass } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 
 const props = defineProps<{
@@ -15,6 +15,12 @@ const xaHost = computed(() => props.hosts.find((h) => h.id === 'xa'))
 const tunnelMon = computed(() => props.monitors.find((m) => m.isTunnel))
 const gzMonitors = computed(() => props.monitors.filter((m) => m.hostId === 'gz'))
 const xaMonitors = computed(() => props.monitors.filter((m) => m.hostId === 'xa' && !m.isTunnel))
+const xaExtra = computed(() => xaHost.value?.metrics?.extra || {})
+const watchdogOk = computed(() => {
+  const tg = xaExtra.value?.watchdog_targets
+  if (!tg || !Object.keys(tg).length) return null
+  return Object.values(tg).every((x: any) => x?.status === 'operational')
+})
 </script>
 
 <template>
@@ -24,7 +30,13 @@ const xaMonitors = computed(() => props.monitors.filter((m) => m.hostId === 'xa'
         <div class="topo-title">{{ t('topo.title') }}</div>
         <div class="topo-sub">{{ t('topo.sub') }}</div>
       </div>
-      <span class="pill neutral mono">gz ↔ xa</span>
+      <div class="topo-badges">
+        <span v-if="watchdogOk !== null" class="pill" :class="watchdogOk ? 'ok' : 'err'">
+          <span class="dot" :class="watchdogOk ? 'ok' : 'err'" />
+          {{ watchdogOk ? t('topo.watchdogOk') : t('topo.watchdogWarn') }}
+        </span>
+        <span class="pill neutral mono">gz ↔ xa</span>
+      </div>
     </div>
 
     <div class="topo-grid">
@@ -64,6 +76,10 @@ const xaMonitors = computed(() => props.monitors.filter((m) => m.hostId === 'xa'
             <span>{{ tStatus(tunnelMon?.status || 'unknown') }}</span>
             <span v-if="tunnelMon?.lastLatencyMs != null">RTT {{ tunnelMon.lastLatencyMs }} ms</span>
           </div>
+          <div v-if="xaExtra.tunnel_uptime_seconds != null" class="mono tunnel-meta">
+            <span>Up {{ formatUptimeSec(xaExtra.tunnel_uptime_seconds) }}</span>
+            <span>{{ t('topo.restarts', { n: xaExtra.tunnel_restarts ?? 0 }) }}</span>
+          </div>
           <div class="mono tunnel-ports">gz:18081 → xa:18080</div>
         </div>
         <div class="tunnel-line" :class="statusClass(tunnelMon?.status || 'unknown')" />
@@ -99,7 +115,8 @@ const xaMonitors = computed(() => props.monitors.filter((m) => m.hostId === 'xa'
 
 <style scoped>
 .topo-card { padding: 20px; }
-.topo-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+.topo-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.topo-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .topo-title { font-size: 15px; font-weight: 600; }
 .topo-sub { font-size: 12.5px; color: var(--muted); }
 .topo-grid { display: grid; grid-template-columns: 1fr 220px 1fr; gap: 14px; align-items: center; }

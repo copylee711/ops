@@ -26,7 +26,7 @@ monitors:
     group: Core Services
     description: Private cloud storage and collaborative docs
     type: http
-    target: https://cloud.copylee.cn/
+    target: https://cloud.copylee.cn/api/health
     display_url: https://cloud.copylee.cn
     expected_status: [200]
     check_tls: true
@@ -62,12 +62,13 @@ monitors:
     group: Projects
     description: Hackathon project served via Xi'an compute node
     type: http
-    target: https://parallax.copylee.cn/
+    target: https://parallax.copylee.cn/healthz
     display_url: https://parallax.copylee.cn
     expected_status: [200]
     check_tls: true
     public: true
     host_id: xa
+    depends_on: [xa-ssh-tunnel]
 
   - id: sftp
     name: SFTP Gateway
@@ -83,7 +84,7 @@ monitors:
     group: Infrastructure
     description: Reverse SSH tunnel gz:18081 -> xa:18080 (agent-tunnel)
     type: http
-    target: http://127.0.0.1:18081/
+    target: http://127.0.0.1:18081/healthz
     expected_status: [200]
     public: false
     host_id: xa

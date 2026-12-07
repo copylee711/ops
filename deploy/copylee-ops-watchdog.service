@@ -1,0 +1,11 @@
+[Unit]
+Description=CopyLee Ops Independent Watchdog Check (xa -> gz)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/copylee-ops/watchdog.env
+ExecStart=/usr/bin/python3 /opt/copylee-ops/ops_watchdog.py
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=64M

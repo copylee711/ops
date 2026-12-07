@@ -74,6 +74,9 @@ async function toggleMaintenance(m: any) {
                 <span class="pill neutral mono">{{ m.type.toUpperCase() }}</span>
                 <span class="pill neutral">{{ m.public ? t('common.public') : t('common.internal') }}</span>
                 <span class="pill neutral mono">node:{{ m.hostId }}</span>
+                <span v-for="dep in m.dependsOn || []" :key="dep" class="pill neutral mono">
+                  dep:{{ dep }}
+                </span>
               </div>
               <div class="mon-target mono">{{ m.target }}</div>
             </div>
@@ -104,6 +107,11 @@ async function toggleMaintenance(m: any) {
                 <span v-if="m.lastStatusCode"> · HTTP {{ m.lastStatusCode }}</span>
               </div>
               <Sparkline :values="(m.recent || []).map((r: any) => r.latency_ms)" :height="26" />
+              <div v-if="m.stats24h?.p50Ms != null" class="pct-row mono">
+                <span>P50 {{ m.stats24h.p50Ms }}ms</span>
+                <span>P95 {{ m.stats24h.p95Ms }}ms</span>
+                <span>P99 {{ m.stats24h.p99Ms }}ms</span>
+              </div>
             </div>
           </div>
 
@@ -178,6 +186,7 @@ async function toggleMaintenance(m: any) {
 }
 @media (max-width: 720px) { .mon-metrics { grid-template-columns: 1fr; } }
 .sub-lbl { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.pct-row { margin-top: 6px; display: flex; gap: 12px; font-size: 11px; color: var(--faint); }
 .mon-err { margin-top: 10px; padding: 7px 10px; border-radius: 8px; background: var(--err-soft); color: var(--err); font-size: 12px; }
 .table-wrap { overflow-x: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }

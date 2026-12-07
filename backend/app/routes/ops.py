@@ -14,7 +14,12 @@ from app.alerts.mailer import send_alert_email
 from app.auth import clear_session, get_session, login_local, require_admin, try_homepage_bridge
 from app.config import MonitorConfig, Settings
 from app.database import Database
-from app.exporter import build_export_snapshot, render_markdown_report
+from app.exporter import (
+    _summarize_checks,
+    build_export_snapshot,
+    compute_reliability_stats,
+    render_markdown_report,
+)
 from app.monitors.probes import run_probe
 from app.routes.public import build_90_day_bars
 
@@ -107,6 +112,8 @@ async def ops_overview(request: Request) -> dict[str, Any]:
     cfg: MonitorConfig = request.app.state.monitor_config
     settings: Settings = request.app.state.settings
     now = time.time()
+    checks_24h = db.get_checks_range(now - 86400, now, only_anomalies=False, limit=10000)
+    stats_24h = _summarize_checks(checks_24h)
 
     monitors_out = []
     certs_out = []
@@ -115,6 +122,7 @@ async def ops_overview(request: Request) -> dict[str, Any]:
         bars, uptime_90d = build_90_day_bars(db, spec.id, days=30)
         recent = db.get_recent_checks(spec.id, limit=40)
         in_maint = bool(state.get("maintenance_until") and float(state["maintenance_until"]) > now)
+        m24 = stats_24h.get(spec.id, {})
         monitors_out.append(
             {
                 "id": spec.id,
@@ -127,6 +135,7 @@ async def ops_overview(request: Request) -> dict[str, Any]:
                 "public": spec.public,
                 "hostId": spec.host_id,
                 "isTunnel": spec.is_tunnel,
+                "dependsOn": spec.depends_on,
                 "status": "maintenance" if in_maint else state["status"],
                 "consecutiveFailures": state["consecutive_failures"],
                 "lastCheckedAt": state["last_checked_at"],
@@ -136,6 +145,14 @@ async def ops_overview(request: Request) -> dict[str, Any]:
                 "maintenanceUntil": state["maintenance_until"] if in_maint else None,
                 "maintenanceNote": state["maintenance_note"] if in_maint else "",
                 "uptime30d": uptime_90d,
+                "stats24h": {
+                    "uptimePercent": m24.get("uptimePercent"),
+                    "p50Ms": m24.get("latencyP50Ms"),
+                    "p95Ms": m24.get("latencyP95Ms"),
+                    "p99Ms": m24.get("latencyP99Ms"),
+                    "avgMs": m24.get("latencyAvgMs"),
+                    "failedChecks": m24.get("failedChecks", 0),
+                },
                 "days": bars,
                 "recent": recent,
             }
@@ -204,6 +221,7 @@ async def ops_overview(request: Request) -> dict[str, Any]:
         "certificates": certs_out,
         "incidents": incidents,
         "alerts": alerts,
+        "reliability30d": compute_reliability_stats(db, days=30),
         "alertConfig": {
             "smtpConfigured": smtp_ready,
             "smtpHost": settings.smtp_host,

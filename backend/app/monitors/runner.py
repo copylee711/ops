@@ -20,7 +20,7 @@ class MonitorRunner:
         self.db = db
         self.settings = settings
         self.config = config
-        self.engine = AlertEngine(db, settings)
+        self.engine = AlertEngine(db, settings, monitors=config.monitors)
         self._stop = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._last_run: dict[str, float] = {}
@@ -44,8 +44,13 @@ class MonitorRunner:
 
     async def run_once_all(self) -> None:
         async with httpx.AsyncClient(verify=True) as client:
-            tasks = [self._check_one(spec, client) for spec in self.config.monitors]
-            await asyncio.gather(*tasks, return_exceptions=True)
+            # Probe upstream (independent) monitors before dependent monitors so root-cause suppression works
+            upstream = [s for s in self.config.monitors if not s.depends_on]
+            downstream = [s for s in self.config.monitors if s.depends_on]
+            if upstream:
+                await asyncio.gather(*(self._check_one(s, client) for s in upstream), return_exceptions=True)
+            if downstream:
+                await asyncio.gather(*(self._check_one(s, client) for s in downstream), return_exceptions=True)
 
     async def _check_one(self, spec, client: httpx.AsyncClient) -> None:
         try:
@@ -66,7 +71,12 @@ class MonitorRunner:
                 if due:
                     for spec in due:
                         self._last_run[spec.id] = now
-                    await asyncio.gather(*(self._check_one(s, client) for s in due), return_exceptions=True)
+                    upstream = [s for s in due if not s.depends_on]
+                    downstream = [s for s in due if s.depends_on]
+                    if upstream:
+                        await asyncio.gather(*(self._check_one(s, client) for s in upstream), return_exceptions=True)
+                    if downstream:
+                        await asyncio.gather(*(self._check_one(s, client) for s in downstream), return_exceptions=True)
 
                 if self.settings.local_host_collect and (now - self._last_host_collect) >= 30:
                     self._last_host_collect = now

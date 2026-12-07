@@ -112,19 +112,56 @@ def read_containers() -> list[dict[str, str]]:
         return []
 
 
-def read_unit_state(unit: str) -> str:
+def read_unit_info(unit: str, host_uptime_sec: int) -> dict:
     if not unit or not shutil.which("systemctl"):
-        return ""
+        return {}
     try:
-        res = subprocess.run(
-            ["systemctl", "is-active", unit],
-            capture_output=True,
+        out = subprocess.check_output(
+            [
+                "systemctl",
+                "show",
+                unit,
+                "--property=ActiveState,NRestarts,ActiveEnterTimestampMonotonic",
+                "--no-pager",
+            ],
             text=True,
             timeout=3,
         )
-        return res.stdout.strip() or "unknown"
+        kv = {}
+        for line in out.strip().splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                kv[k.strip()] = v.strip()
+        state = kv.get("ActiveState", "unknown")
+        restarts = int(kv.get("NRestarts", "0") or 0)
+        enter_us = int(kv.get("ActiveEnterTimestampMonotonic", "0") or 0)
+        unit_uptime = max(0, host_uptime_sec - int(enter_us / 1_000_000)) if enter_us > 0 and state == "active" else 0
+        return {
+            "tunnel_unit": unit,
+            "tunnel_unit_state": state,
+            "tunnel_restarts": restarts,
+            "tunnel_uptime_seconds": unit_uptime,
+        }
     except Exception:
-        return "unknown"
+        return {"tunnel_unit": unit, "tunnel_unit_state": "unknown"}
+
+
+def read_watchdog_status() -> dict:
+    path = "/var/lib/copylee-ops/watchdog-state.json"
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            st = json.load(f)
+        return {
+            "watchdog_last_run_at": st.get("last_run_at"),
+            "watchdog_targets": {
+                k: {"status": v.get("status"), "latency_ms": v.get("last_latency_ms")}
+                for k, v in (st.get("targets") or {}).items()
+            },
+        }
+    except Exception:
+        return {}
 
 
 def collect() -> dict:
@@ -139,8 +176,8 @@ def collect() -> dict:
         uptime = 0
     extra = {}
     if WATCH_UNIT:
-        extra["tunnel_unit"] = WATCH_UNIT
-        extra["tunnel_unit_state"] = read_unit_state(WATCH_UNIT)
+        extra.update(read_unit_info(WATCH_UNIT, uptime))
+    extra.update(read_watchdog_status())
     return {
         "host_id": HOST_ID,
         "recorded_at": time.time(),

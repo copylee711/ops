@@ -50,12 +50,35 @@ def _summarize_checks(checks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
             "failedChecks": total - ok_cnt,
             "uptimePercent": round((ok_cnt / total) * 100.0, 2) if total else None,
             "latencyMinMs": round(lats[0], 1) if lats else None,
+            "latencyP50Ms": _percentile(lats, 50),
             "latencyAvgMs": round(sum(lats) / len(lats), 1) if lats else None,
             "latencyP95Ms": _percentile(lats, 95),
+            "latencyP99Ms": _percentile(lats, 99),
             "latencyMaxMs": round(lats[-1], 1) if lats else None,
             "recentFailures": errors,
         }
     return out
+
+
+def compute_reliability_stats(db: Database, days: int = 30) -> dict[str, Any]:
+    now = time.time()
+    since = now - days * 86400
+    incidents = db.list_incidents_range(since, now, limit=500)
+    auto_incidents = [i for i in incidents if i.get("is_auto")]
+    resolved_durations = [
+        max(0.0, float(i["resolved_at"]) - float(i["started_at"]))
+        for i in auto_incidents
+        if i.get("resolved_at")
+    ]
+    mttr_sec = round(sum(resolved_durations) / len(resolved_durations), 1) if resolved_durations else None
+    total_downtime_sec = round(sum(resolved_durations), 1)
+    return {
+        "windowDays": days,
+        "outageCount": len(auto_incidents),
+        "resolvedCount": len(resolved_durations),
+        "mttrSeconds": mttr_sec,
+        "totalDowntimeSeconds": total_downtime_sec,
+    }
 
 
 def _summarize_hosts(metrics: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -129,6 +152,7 @@ def build_export_snapshot(
                 "hostId": spec.host_id,
                 "public": spec.public,
                 "isTunnel": spec.is_tunnel,
+                "dependsOn": spec.depends_on,
                 "status": st["status"],
                 "consecutiveFailures": st["consecutive_failures"],
                 "lastCheckedAt": _iso_cst(st["last_checked_at"]),
@@ -183,6 +207,7 @@ def build_export_snapshot(
         "currentMonitors": monitors_now,
         "certificates": certs_now,
         "currentHosts": hosts_now,
+        "reliability30d": compute_reliability_stats(db, days=30),
     }
 
     if target_incident:
@@ -337,21 +362,36 @@ def render_markdown_report(snapshot: dict[str, Any]) -> str:
             lines.append(f"| {h['name']} (`{h['id']}`) | offline | — | — | — | — | — |")
     lines.append("")
 
+    if snapshot.get("reliability30d"):
+        rel = snapshot["reliability30d"]
+        mttr_str = f"{round(rel['mttrSeconds'] / 60.0, 1)}m" if rel["mttrSeconds"] is not None else "—"
+        lines.extend(
+            [
+                "## Reliability Summary (30d)",
+                f"- **Auto Outages**: {rel['outageCount']} (resolved: {rel['resolvedCount']})",
+                f"- **MTTR**: {mttr_str}",
+                f"- **Total Recorded Downtime**: {round(rel['totalDowntimeSeconds'] / 60.0, 1)}m",
+                "",
+            ]
+        )
+
     win_mon = (snapshot.get("windowStats") or {}).get("monitors")
     if win_mon:
         lines.extend(
             [
                 "## Window Probe Summary",
-                "| Monitor | Checks | Failed | Uptime | Avg Latency | P95 | Max |",
-                "| --- | --- | --- | --- | --- | --- | --- |",
+                "| Monitor | Checks | Failed | Uptime | P50 | Avg | P95 | P99 | Max |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
             ]
         )
         for mid, st in win_mon.items():
             up = f"{st['uptimePercent']}%" if st["uptimePercent"] is not None else "—"
+            p50 = f"{st.get('latencyP50Ms')}ms" if st.get("latencyP50Ms") is not None else "—"
             avg = f"{st['latencyAvgMs']}ms" if st["latencyAvgMs"] is not None else "—"
             p95 = f"{st['latencyP95Ms']}ms" if st["latencyP95Ms"] is not None else "—"
+            p99 = f"{st.get('latencyP99Ms')}ms" if st.get("latencyP99Ms") is not None else "—"
             mx = f"{st['latencyMaxMs']}ms" if st["latencyMaxMs"] is not None else "—"
-            lines.append(f"| `{mid}` | {st['totalChecks']} | {st['failedChecks']} | {up} | {avg} | {p95} | {mx} |")
+            lines.append(f"| `{mid}` | {st['totalChecks']} | {st['failedChecks']} | {up} | {p50} | {avg} | {p95} | {p99} | {mx} |")
         lines.append("")
 
     if snapshot.get("anomalyChecks"):

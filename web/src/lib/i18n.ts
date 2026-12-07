@@ -150,6 +150,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'topo.title': '基础设施网络拓扑',
     'topo.sub': '公网入口网关 → SSH 反向隧道 → 西安计算节点',
     'topo.tunnelTitle': 'SSH 反向隧道',
+    'topo.restarts': '重连 {n} 次',
+    'topo.watchdogOk': '外部守护 (xa→gz) 正常',
+    'topo.watchdogWarn': '外部守护 (xa→gz) 异常',
 
     // Services Tab
     'services.title': '受监控服务与探针',
@@ -236,6 +239,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'delivery.sent': '已发送',
     'delivery.failed': '失败',
     'delivery.skipped': '已跳过',
+    'delivery.suppressed': '已抑制(上游根因)',
 
     // Export Snapshot
     'export.button': '导出快照',
@@ -371,6 +375,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'topo.title': 'Infrastructure Topology',
     'topo.sub': "Public Gateway → SSH Reverse Tunnel → Xi'an Compute Node",
     'topo.tunnelTitle': 'SSH Reverse Tunnel',
+    'topo.restarts': '{n} restarts',
+    'topo.watchdogOk': 'External Watchdog (xa→gz) OK',
+    'topo.watchdogWarn': 'External Watchdog (xa→gz) Alert',
 
     // Services Tab
     'services.title': 'Monitored Services & Probes',
@@ -457,6 +464,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'delivery.sent': 'sent',
     'delivery.failed': 'failed',
     'delivery.skipped': 'skipped',
+    'delivery.suppressed': 'suppressed (upstream)',
 
     // Export Snapshot
     'export.button': 'Export',
