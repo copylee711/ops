@@ -153,6 +153,7 @@ def build_export_snapshot(
                 "public": spec.public,
                 "isTunnel": spec.is_tunnel,
                 "dependsOn": spec.depends_on,
+                "dependsOnHosts": spec.depends_on_hosts or [spec.host_id],
                 "status": st["status"],
                 "consecutiveFailures": st["consecutive_failures"],
                 "lastCheckedAt": _iso_cst(st["last_checked_at"]),

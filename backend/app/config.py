@@ -89,6 +89,7 @@ class MonitorSpec:
     host_id: str = "gz"
     is_tunnel: bool = False
     depends_on: list[str] = field(default_factory=list)
+    depends_on_hosts: list[str] = field(default_factory=list)
     interval_seconds: int = 30
     timeout_seconds: int = 5
     failure_threshold: int = 3
@@ -136,6 +137,7 @@ def load_monitor_config(path: Path) -> MonitorConfig:
                 host_id=str(item.get("host_id", "gz")),
                 is_tunnel=bool(item.get("is_tunnel", False)),
                 depends_on=[str(d) for d in (item.get("depends_on") or [])],
+                depends_on_hosts=[str(h) for h in (item.get("depends_on_hosts") or [])],
                 interval_seconds=int(item.get("interval_seconds", defaults.get("interval_seconds", 30))),
                 timeout_seconds=int(item.get("timeout_seconds", defaults.get("timeout_seconds", 5))),
                 failure_threshold=int(item.get("failure_threshold", defaults.get("failure_threshold", 3))),

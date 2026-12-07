@@ -26,16 +26,16 @@ interface GraphEdge {
   id: string
   from: string
   to: string
-  kind: 'host' | 'depends'
+  kind: 'host' | 'depends' | 'tunnel'
   status: string
   path: string
 }
 
-const NODE_W = 196
-const NODE_H = 58
-const COL_X = [24, 300, 576]
-const ROW_GAP = 16
-const TOP_PAD = 42
+const NODE_W = 204
+const NODE_H = 48
+const COL_X = [24, 304, 584]
+const ROW_GAP = 11
+const TOP_PAD = 38
 
 const hoveredId = ref<string | null>(null)
 
@@ -44,7 +44,6 @@ const graph = computed(() => {
   const monitors = props.monitors || []
   const monMap = new Map<string, any>(monitors.map((m) => [m.id, m]))
 
-  // Compute topological depth for monitors (0 = no dependsOn, 1+ = depends on others)
   const depthMemo = new Map<string, number>()
   function getDepth(id: string, trail = new Set<string>()): number {
     if (depthMemo.has(id)) return depthMemo.get(id)!
@@ -61,22 +60,36 @@ const graph = computed(() => {
     return d
   }
 
-  const col0: Omit<GraphNode, 'x' | 'y'>[] = hosts.map((h) => ({
+  // Order hosts: gz (public gateway) on top, xa (compute node) below
+  const sortedHosts = [...hosts].sort((a, b) => (a.id === 'gz' ? -1 : b.id === 'gz' ? 1 : a.id.localeCompare(b.id)))
+  const col0: Omit<GraphNode, 'x' | 'y'>[] = sortedHosts.map((h) => ({
     id: `host:${h.id}`,
     kind: 'host',
-    label: h.id === 'gz' ? 'gz · Gateway' : h.id === 'xa' ? "xa · Xi'an" : h.id,
+    label: h.id === 'gz' ? 'gz · Public Gateway' : h.id === 'xa' ? "xa · Xi'an Compute" : h.id,
     sub: h.specs || h.role,
     status: h.online ? 'operational' : 'outage',
     col: 0,
   }))
 
+  // Order monitors so edges don't cross:
+  // homepage (has downstream cloud) at top, other gz services in middle, xa tunnel at bottom
+  const downstreamCounts = new Map<string, number>()
+  for (const m of monitors) {
+    for (const d of m.dependsOn || []) {
+      downstreamCounts.set(d, (downstreamCounts.get(d) || 0) + 1)
+    }
+  }
+
   const col1: Omit<GraphNode, 'x' | 'y'>[] = []
   const col2: Omit<GraphNode, 'x' | 'y'>[] = []
 
-  // Place tunnel monitors first in col1 so edges stay clean and untangled
   const sortedMons = [...monitors].sort((a, b) => {
-    if (a.hostId !== b.hostId) return a.hostId === 'gz' ? -1 : 1
-    if (a.isTunnel !== b.isTunnel) return a.isTunnel ? 1 : -1
+    const aIsXa = a.hostId === 'xa' || a.isTunnel ? 1 : 0
+    const bIsXa = b.hostId === 'xa' || b.isTunnel ? 1 : 0
+    if (aIsXa !== bIsXa) return aIsXa - bIsXa
+    const aHasDown = (downstreamCounts.get(a.id) || 0) > 0 ? 0 : 1
+    const bHasDown = (downstreamCounts.get(b.id) || 0) > 0 ? 0 : 1
+    if (aHasDown !== bHasDown) return aHasDown - bHasDown
     return a.id.localeCompare(b.id)
   })
 
@@ -86,7 +99,7 @@ const graph = computed(() => {
       id: `mon:${m.id}`,
       kind: 'monitor',
       label: m.name,
-      sub: m.isTunnel ? 'SSH Tunnel' : m.type.toUpperCase(),
+      sub: m.isTunnel ? 'SSH Reverse Tunnel' : m.type.toUpperCase(),
       status: m.status,
       latencyMs: m.lastLatencyMs,
       col: depth === 0 ? 1 : 2,
@@ -97,9 +110,16 @@ const graph = computed(() => {
 
   const maxRows = Math.max(col0.length, col1.length, col2.length, 1)
   const contentH = maxRows * NODE_H + (maxRows - 1) * ROW_GAP
-  const svgH = TOP_PAD + contentH + 24
+  const svgH = TOP_PAD + contentH + 22
 
   function placeColumn(items: Omit<GraphNode, 'x' | 'y'>[], colIdx: number): GraphNode[] {
+    if (colIdx === 0 && items.length === 2) {
+      // Align gz near top services and xa near the bottom tunnel
+      return [
+        { ...items[0], x: COL_X[0], y: TOP_PAD + 30 },
+        { ...items[1], x: COL_X[0], y: TOP_PAD + contentH - NODE_H - 6 },
+      ]
+    }
     const colH = items.length * NODE_H + Math.max(0, items.length - 1) * ROW_GAP
     const startY = TOP_PAD + (contentH - colH) / 2
     return items.map((item, idx) => ({
@@ -109,11 +129,26 @@ const graph = computed(() => {
     }))
   }
 
-  const nodes: GraphNode[] = [
-    ...placeColumn(col0, 0),
-    ...placeColumn(col1, 1),
-    ...placeColumn(col2, 2),
-  ]
+  // Place col0 and col1 first, then align col2 nodes vertically with their upstream dependency!
+  const nodes0 = placeColumn(col0, 0)
+  const nodes1 = placeColumn(col1, 1)
+  const preMap = new Map([...nodes0, ...nodes1].map((n) => [n.id, n]))
+
+  const nodes2: GraphNode[] = []
+  let lastY2 = -Infinity
+  for (const item of col2) {
+    const m = monMap.get(item.id.replace(/^mon:/, ''))
+    const firstDep = m?.dependsOn?.[0]
+    const targetNode = firstDep ? preMap.get(`mon:${firstDep}`) : undefined
+    let y = targetNode ? targetNode.y : TOP_PAD
+    if (y < lastY2 + NODE_H + ROW_GAP) {
+      y = lastY2 + NODE_H + ROW_GAP
+    }
+    lastY2 = y
+    nodes2.push({ ...item, x: COL_X[2], y })
+  }
+
+  const nodes: GraphNode[] = [...nodes0, ...nodes1, ...nodes2]
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
 
   function makeCurve(a: GraphNode, b: GraphNode): string {
@@ -121,31 +156,61 @@ const graph = computed(() => {
     const y1 = a.y + NODE_H / 2
     const x2 = b.x
     const y2 = b.y + NODE_H / 2
-    const dx = Math.max(40, (x2 - x1) * 0.5)
+    const dx = Math.max(40, (x2 - x1) * 0.48)
     return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`
   }
 
   const edges: GraphEdge[] = []
 
-  // Host -> direct monitors (depth 0)
+  // Show direct NAT-egress link between gz and xa when both exist
+  const gzNode = nodeById.get('host:gz')
+  const xaNode = nodeById.get('host:xa')
+  const tunnelMon = monitors.find((m) => m.isTunnel)
+  if (gzNode && xaNode) {
+    const cx = gzNode.x + NODE_W / 2
+    const y1 = gzNode.y + NODE_H
+    const y2 = xaNode.y
+    edges.push({
+      id: 'host:gz->host:xa',
+      from: 'host:gz',
+      to: 'host:xa',
+      kind: 'tunnel',
+      status:
+        gzNode.status === 'outage' || xaNode.status === 'outage'
+          ? 'outage'
+          : tunnelMon?.status || 'operational',
+      path: `M ${cx} ${y1} L ${cx} ${y2}`,
+    })
+  }
+
   for (const m of monitors) {
-    const hostNode = nodeById.get(`host:${m.hostId}`)
     const monNode = nodeById.get(`mon:${m.id}`)
+    if (!monNode) continue
     const deps: string[] = m.dependsOn || []
-    if (hostNode && monNode && deps.length === 0) {
-      edges.push({
-        id: `${hostNode.id}->${monNode.id}`,
-        from: hostNode.id,
-        to: monNode.id,
-        kind: 'host',
-        status: hostNode.status === 'outage' ? 'outage' : monNode.status,
-        path: makeCurve(hostNode, monNode),
-      })
+    const depHosts: string[] = m.dependsOnHosts?.length ? m.dependsOnHosts : [m.hostId]
+
+    // Host -> monitor edges (supports multi-host services like SSH reverse tunnel depending on both gz & xa)
+    if (deps.length === 0) {
+      for (const hid of depHosts) {
+        const hostNode = nodeById.get(`host:${hid}`)
+        if (hostNode) {
+          const isDualTunnel = m.isTunnel
+          edges.push({
+            id: `${hostNode.id}->${monNode.id}`,
+            from: hostNode.id,
+            to: monNode.id,
+            kind: isDualTunnel ? 'depends' : 'host',
+            status: hostNode.status === 'outage' ? 'outage' : monNode.status,
+            path: makeCurve(hostNode, monNode),
+          })
+        }
+      }
     }
-    // Upstream monitor -> dependent monitor
+
+    // Monitor -> Monitor depends_on edges
     for (const depId of deps) {
       const upNode = nodeById.get(`mon:${depId}`)
-      if (upNode && monNode) {
+      if (upNode) {
         edges.push({
           id: `${upNode.id}->${monNode.id}`,
           from: upNode.id,
@@ -158,10 +223,17 @@ const graph = computed(() => {
     }
   }
 
-  return { nodes, edges, nodeById, width: 796, height: svgH }
+  return {
+    nodes,
+    edges,
+    nodeById,
+    gzNode,
+    xaNode,
+    width: 812,
+    height: svgH,
+  }
 })
 
-// Compute upstream & downstream reachability for hovered node
 const highlighted = computed(() => {
   const target = hoveredId.value
   if (!target) return null
@@ -169,10 +241,8 @@ const highlighted = computed(() => {
   const up = new Set<string>()
   const down = new Set<string>()
   const activeEdges = new Set<string>()
-
   const edges = graph.value.edges
 
-  // BFS upstream
   const qUp = [target]
   while (qUp.length) {
     const cur = qUp.shift()!
@@ -187,7 +257,6 @@ const highlighted = computed(() => {
     }
   }
 
-  // BFS downstream
   const qDown = [target]
   while (qDown.length) {
     const cur = qDown.shift()!
@@ -221,10 +290,11 @@ const hoverSummary = computed(() => {
   }
 })
 
-function strokeColor(status: string, kind: 'host' | 'depends'): string {
+function strokeColor(status: string, kind: 'host' | 'depends' | 'tunnel'): string {
   if (status === 'outage') return 'var(--err)'
   if (status === 'degraded' || status === 'suspected') return 'var(--warn)'
   if (kind === 'depends') return 'var(--ok)'
+  if (kind === 'tunnel') return 'var(--accent)'
   return 'var(--line-strong)'
 }
 </script>
@@ -239,6 +309,7 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
       <div class="legend mono">
         <span class="leg-item"><i class="leg-line dashed" />{{ t('depGraph.legendHost') }}</span>
         <span class="leg-item"><i class="leg-line solid" />{{ t('depGraph.legendDepends') }}</span>
+        <span class="leg-item"><i class="leg-line tunnel" />{{ t('depGraph.legendGateway') }}</span>
       </div>
     </div>
 
@@ -254,6 +325,9 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
           </marker>
           <marker id="arrow-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--err)" />
+          </marker>
+          <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--accent)" />
           </marker>
           <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
             <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--faint)" />
@@ -273,15 +347,41 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
             :d="e.path"
             fill="none"
             :stroke="strokeColor(e.status, e.kind)"
-            :stroke-width="e.kind === 'depends' ? 2.2 : 1.4"
-            :stroke-dasharray="e.kind === 'host' ? '4 4' : undefined"
-            :marker-end="e.kind === 'depends' ? (e.status === 'outage' ? 'url(#arrow-err)' : 'url(#arrow-ok)') : 'url(#arrow-muted)'"
+            :stroke-width="e.kind === 'depends' || e.kind === 'tunnel' ? 2 : 1.3"
+            :stroke-dasharray="e.kind === 'host' ? '4 4' : e.kind === 'tunnel' ? '5 3' : undefined"
+            :marker-end="
+              e.kind === 'depends'
+                ? (e.status === 'outage' ? 'url(#arrow-err)' : 'url(#arrow-ok)')
+                : e.kind === 'tunnel'
+                  ? 'url(#arrow-accent)'
+                  : 'url(#arrow-muted)'
+            "
             class="edge"
             :class="{
               dim: highlighted && !highlighted.activeEdges.has(e.id),
               hi: highlighted && highlighted.activeEdges.has(e.id),
             }"
           />
+        </g>
+
+        <!-- Label on gz -> xa public gateway egress link -->
+        <g v-if="graph.gzNode && graph.xaNode" :class="{ dim: highlighted && !highlighted.activeEdges.has('host:gz->host:xa') }">
+          <rect
+            :x="graph.gzNode.x + 28"
+            :y="(graph.gzNode.y + NODE_H + graph.xaNode.y) / 2 - 11"
+            width="148"
+            height="22"
+            rx="6"
+            class="link-pill"
+          />
+          <text
+            :x="graph.gzNode.x + NODE_W / 2"
+            :y="(graph.gzNode.y + NODE_H + graph.xaNode.y) / 2 + 4"
+            text-anchor="middle"
+            class="link-lbl mono"
+          >
+            {{ t('depGraph.natEgress') }}
+          </text>
         </g>
 
         <!-- Nodes -->
@@ -301,9 +401,9 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
             @mouseenter="hoveredId = n.id"
           >
             <rect :width="NODE_W" :height="NODE_H" rx="10" class="node-rect" />
-            <circle cx="16" cy="21" r="4" class="node-dot" :class="statusClass(n.status)" />
-            <text x="28" y="25" class="node-lbl">{{ n.label }}</text>
-            <text x="16" y="44" class="node-sub mono">
+            <circle cx="15" cy="18" r="3.8" class="node-dot" :class="statusClass(n.status)" />
+            <text x="26" y="22" class="node-lbl">{{ n.label }}</text>
+            <text x="15" y="38" class="node-sub mono">
               {{ n.sub }}<tspan v-if="n.latencyMs != null"> · {{ n.latencyMs }}ms</tspan>
             </text>
           </g>
@@ -311,7 +411,6 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
       </svg>
     </div>
 
-    <!-- Reserved fixed-height impact detail bar (zero jitter) -->
     <div class="impact-bar mono" :class="{ idle: !hoverSummary }">
       <template v-if="hoverSummary">
         <span class="imp-name">{{ hoverSummary.name }}</span>
@@ -319,7 +418,7 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
         <span>{{ hoverSummary.status }}</span>
         <template v-if="hoverSummary.upstream.length">
           <span class="imp-sep">|</span>
-          <span>{{ t('depGraph.dependsOn') }}: {{ hoverSummary.upstream.join(' ← ') }}</span>
+          <span>{{ t('depGraph.dependsOn') }}: {{ hoverSummary.upstream.join(', ') }}</span>
         </template>
         <template v-if="hoverSummary.downstream.length">
           <span class="imp-sep">|</span>
@@ -332,110 +431,37 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
 </template>
 
 <style scoped>
-.dep-card {
-  padding: 20px;
-}
-.dep-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-.dep-title {
-  font-size: 15px;
-  font-weight: 600;
-}
-.dep-sub {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.legend {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.leg-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.leg-line {
-  display: inline-block;
-  width: 20px;
-  height: 0;
-}
-.leg-line.dashed {
-  border-top: 1.5px dashed var(--faint);
-}
-.leg-line.solid {
-  border-top: 2px solid var(--ok);
-}
-.svg-scroll {
-  overflow-x: auto;
-  border-radius: 12px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--line);
-}
-.dep-svg {
-  width: 100%;
-  min-width: 680px;
-  height: auto;
-  display: block;
-}
-.col-hdr {
-  font-size: 11px;
-  font-weight: 600;
-  fill: var(--muted);
-  letter-spacing: 0.04em;
-}
-.edge {
-  transition: opacity 0.15s;
-}
-.edge.dim {
-  opacity: 0.16;
-}
-.edge.hi {
-  opacity: 1;
-}
-.g-node {
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-.g-node.dim {
-  opacity: 0.28;
-}
-.node-rect {
-  fill: var(--surface);
-  stroke: var(--line-strong);
-  stroke-width: 1;
-  transition: stroke 0.15s, stroke-width 0.15s;
-}
-.g-node.active .node-rect,
-.g-node:hover .node-rect {
-  stroke: var(--text);
-  stroke-width: 1.6;
-}
-.g-node.err .node-rect {
-  stroke: var(--err);
-}
+.dep-card { padding: 20px; }
+.dep-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.dep-title { font-size: 15px; font-weight: 600; }
+.dep-sub { font-size: 12.5px; color: var(--muted); }
+.legend { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+.leg-item { display: inline-flex; align-items: center; gap: 6px; }
+.leg-line { display: inline-block; width: 18px; height: 0; }
+.leg-line.dashed { border-top: 1.5px dashed var(--faint); }
+.leg-line.solid { border-top: 2px solid var(--ok); }
+.leg-line.tunnel { border-top: 2px dashed var(--accent); }
+.svg-scroll { overflow-x: auto; border-radius: 12px; background: var(--bg-subtle); border: 1px solid var(--line); }
+.dep-svg { width: 100%; min-width: 680px; height: auto; display: block; }
+.col-hdr { font-size: 11px; font-weight: 600; fill: var(--muted); letter-spacing: 0.04em; }
+.edge { transition: opacity 0.15s; }
+.edge.dim { opacity: 0.14; }
+.edge.hi { opacity: 1; }
+.dim { opacity: 0.22; transition: opacity 0.15s; }
+.link-pill { fill: var(--surface); stroke: var(--accent); stroke-width: 1; }
+.link-lbl { font-size: 10.5px; fill: var(--accent); font-weight: 500; }
+.g-node { cursor: pointer; transition: opacity 0.15s; }
+.g-node.dim { opacity: 0.24; }
+.node-rect { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; transition: stroke 0.15s, stroke-width 0.15s; }
+.g-node.active .node-rect, .g-node:hover .node-rect { stroke: var(--text); stroke-width: 1.6; }
+.g-node.err .node-rect { stroke: var(--err); }
 .node-dot.ok { fill: var(--ok); }
 .node-dot.warn { fill: var(--warn); }
 .node-dot.err { fill: var(--err); }
 .node-dot.maint { fill: var(--maint); }
 .node-dot.unknown { fill: var(--faint); }
-.node-lbl {
-  font-size: 13px;
-  font-weight: 600;
-  fill: var(--text);
-}
-.node-sub {
-  font-size: 11px;
-  fill: var(--muted);
-}
+.node-lbl { font-size: 12.5px; font-weight: 600; fill: var(--text); }
+.node-sub { font-size: 10.8px; fill: var(--muted); }
 .impact-bar {
   margin-top: 10px;
   height: 24px;
@@ -449,18 +475,8 @@ function strokeColor(status: string, kind: 'host' | 'depends'): string {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.impact-bar.idle {
-  color: var(--faint);
-}
-.imp-name {
-  font-weight: 600;
-  color: var(--text);
-}
-.imp-sep {
-  color: var(--faint);
-}
-.imp-hint {
-  font-family: var(--font);
-  font-size: 12px;
-}
+.impact-bar.idle { color: var(--faint); }
+.imp-name { font-weight: 600; color: var(--text); }
+.imp-sep { color: var(--faint); }
+.imp-hint { font-family: var(--font); font-size: 12px; }
 </style>

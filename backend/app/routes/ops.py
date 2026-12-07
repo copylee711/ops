@@ -136,6 +136,7 @@ async def ops_overview(request: Request) -> dict[str, Any]:
                 "hostId": spec.host_id,
                 "isTunnel": spec.is_tunnel,
                 "dependsOn": spec.depends_on,
+                "dependsOnHosts": spec.depends_on_hosts or [spec.host_id],
                 "status": "maintenance" if in_maint else state["status"],
                 "consecutiveFailures": state["consecutive_failures"],
                 "lastCheckedAt": state["last_checked_at"],

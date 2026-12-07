@@ -32,6 +32,7 @@ monitors:
     check_tls: true
     public: true
     host_id: gz
+    depends_on: [homepage]
 
   - id: image
     name: Image Host
@@ -88,6 +89,7 @@ monitors:
     expected_status: [200]
     public: false
     host_id: xa
+    depends_on_hosts: [gz, xa]
     is_tunnel: true
 
 hosts:
