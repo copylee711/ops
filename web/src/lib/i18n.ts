@@ -154,6 +154,18 @@ const messages: Record<Locale, Record<string, string>> = {
     'topo.watchdogOk': '外部守护 (xa→gz) 正常',
     'topo.watchdogWarn': '外部守护 (xa→gz) 异常',
 
+    // Dependency Graph
+    'depGraph.title': '服务依赖拓扑（根因与影响面）',
+    'depGraph.sub': '按节点承载与 depends_on 关系自动绘制；上游中断时自动抑制下游重复告警',
+    'depGraph.legendHost': '节点承载',
+    'depGraph.legendDepends': '服务依赖 (depends_on)',
+    'depGraph.colNodes': '计算节点',
+    'depGraph.colCore': '基础与核心服务',
+    'depGraph.colDownstream': '下游依赖服务',
+    'depGraph.dependsOn': '上游依赖',
+    'depGraph.impacts': '下游影响面',
+    'depGraph.hoverHint': '悬浮任意节点或服务，高亮查看上游根因链路与下游影响范围',
+
     // Services Tab
     'services.title': '受监控服务与探针',
     'services.sub': '每 30 秒巡检（连续 3 次失败触发中断告警，连续 2 次恢复自动解除）',
@@ -378,6 +390,18 @@ const messages: Record<Locale, Record<string, string>> = {
     'topo.restarts': '{n} restarts',
     'topo.watchdogOk': 'External Watchdog (xa→gz) OK',
     'topo.watchdogWarn': 'External Watchdog (xa→gz) Alert',
+
+    // Dependency Graph
+    'depGraph.title': 'Service Dependency Graph',
+    'depGraph.sub': 'Live hosting & depends_on topology — downstream alerts are suppressed when an upstream root cause is down',
+    'depGraph.legendHost': 'Hosted on',
+    'depGraph.legendDepends': 'Depends on',
+    'depGraph.colNodes': 'Compute Nodes',
+    'depGraph.colCore': 'Core & Transport',
+    'depGraph.colDownstream': 'Dependent Services',
+    'depGraph.dependsOn': 'Upstream',
+    'depGraph.impacts': 'Impacts',
+    'depGraph.hoverHint': 'Hover any node or service to highlight its upstream root-cause chain and downstream blast radius',
 
     // Services Tab
     'services.title': 'Monitored Services & Probes',

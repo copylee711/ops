@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import DependencyGraph from '../../components/DependencyGraph.vue'
 import TopologyMap from '../../components/TopologyMap.vue'
 import { formatTime, statusClass } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
@@ -79,6 +80,8 @@ const recentAlerts = computed(() => (props.data?.alerts || []).slice(0, 6))
     </div>
 
     <TopologyMap :hosts="data.hosts || []" :monitors="data.monitors || []" />
+
+    <DependencyGraph :hosts="data.hosts || []" :monitors="data.monitors || []" />
 
     <div class="two-col">
       <div class="card panel">
