@@ -71,6 +71,19 @@ monitors:
     host_id: xa
     depends_on: [xa-ssh-tunnel]
 
+  - id: syncboard-relay
+    name: SyncBoard Relay
+    group: Projects
+    description: SyncBoard online relay for devices off the LAN, served via Xi'an compute node
+    type: http
+    target: https://relay.copylee.cn/healthz
+    display_url: https://relay.copylee.cn
+    expected_status: [200]
+    check_tls: true
+    public: true
+    host_id: xa
+    depends_on: [xa-relay-tunnel, homepage]
+
   - id: sftp
     name: SFTP Gateway
     group: Infrastructure
@@ -86,6 +99,18 @@ monitors:
     description: Reverse SSH tunnel gz:18081 -> xa:18080 (agent-tunnel)
     type: http
     target: http://127.0.0.1:18081/healthz
+    expected_status: [200]
+    public: false
+    host_id: xa
+    depends_on_hosts: [gz, xa]
+    is_tunnel: true
+
+  - id: xa-relay-tunnel
+    name: Xi'an Relay Tunnel
+    group: Infrastructure
+    description: Reverse SSH tunnel gz:18082 -> xa:18090 (relay-tunnel)
+    type: http
+    target: http://127.0.0.1:18082/healthz
     expected_status: [200]
     public: false
     host_id: xa
