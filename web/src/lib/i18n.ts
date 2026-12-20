@@ -100,11 +100,11 @@ const messages: Record<Locale, Record<string, string>> = {
     'svcDesc.cloud': '私有云盘与实时协作文档',
     'svcDesc.image': '静态图床与图片上传服务',
     'svcDesc.dav': 'WebDAV 文件同步网关',
-    'svcDesc.parallax': '黑客松项目（西安计算节点提供算力）',
+    'svcDesc.parallax': '黑客松项目赛后静态存档（广州节点托管）',
     'svcDesc.sftp': '2022 端口 SFTP 文件传输监听',
     'svcDesc.xa-ssh-tunnel': 'SSH 反向隧道 gz:17891 → xa:7890（Caddy 证书续期代理）',
     'hostRole.gz': '公网入口网关与核心业务',
-    'hostRole.xa': 'NAT 计算节点与 Parallax 宿主',
+    'hostRole.xa': 'NAT 计算节点',
 
     // Ops Header & Nav
     'ops.boot': '正在加载 CopyLee Ops...',
@@ -339,11 +339,11 @@ const messages: Record<Locale, Record<string, string>> = {
     'svcDesc.cloud': 'Private cloud storage and collaborative docs',
     'svcDesc.image': 'Static image hosting and upload endpoint',
     'svcDesc.dav': 'WebDAV file sync gateway',
-    'svcDesc.parallax': "Hackathon project served via Xi'an compute node",
+    'svcDesc.parallax': 'Hackathon project archive (static, served by gz)',
     'svcDesc.sftp': 'SFTP storage protocol listener on port 2022',
     'svcDesc.xa-ssh-tunnel': 'Reverse SSH tunnel gz:17891 → xa:7890 (Caddy ACME proxy)',
     'hostRole.gz': 'Public Gateway & Core Services',
-    'hostRole.xa': 'NAT Compute & Parallax Host',
+    'hostRole.xa': 'NAT Compute Node',
 
     // Ops Header & Nav
     'ops.boot': 'Loading CopyLee Ops...',

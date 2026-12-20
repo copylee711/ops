@@ -58,6 +58,18 @@ monitors:
     public: true
     host_id: gz
 
+  - id: parallax
+    name: Parallax
+    group: Projects
+    description: Hackathon project archive (static, served by gz Caddy)
+    type: http
+    target: https://parallax.copylee.cn/archive-data/index.json
+    display_url: https://parallax.copylee.cn
+    expected_status: [200]
+    check_tls: true
+    public: true
+    host_id: gz
+
   - id: syncboard-relay
     name: SyncBoard Relay
     group: Projects
