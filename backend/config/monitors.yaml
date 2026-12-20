@@ -83,10 +83,9 @@ monitors:
   - id: xa-ssh-tunnel
     name: Xi'an SSH Reverse Tunnel
     group: Infrastructure
-    description: Reverse SSH tunnel gz:18081 -> xa:18080 (agent-tunnel)
-    type: http
-    target: http://127.0.0.1:18081/healthz
-    expected_status: [200]
+    description: Reverse SSH tunnel gz:17891 -> xa:7890 (agent-tunnel; Caddy ACME egress proxy)
+    type: tcp
+    target: 127.0.0.1:17891
     public: false
     host_id: xa
     depends_on_hosts: [gz, xa]
