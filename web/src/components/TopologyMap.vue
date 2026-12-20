@@ -80,7 +80,7 @@ const watchdogOk = computed(() => {
             <span>Up {{ formatUptimeSec(xaExtra.tunnel_uptime_seconds) }}</span>
             <span>{{ t('topo.restarts', { n: xaExtra.tunnel_restarts ?? 0 }) }}</span>
           </div>
-          <div class="mono tunnel-ports">gz:18081 → xa:18080</div>
+          <div class="mono tunnel-ports">gz:17891 → xa:7890</div>
         </div>
         <div class="tunnel-line" :class="statusClass(tunnelMon?.status || 'unknown')" />
       </div>

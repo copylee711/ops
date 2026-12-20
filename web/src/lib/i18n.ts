@@ -102,7 +102,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'svcDesc.dav': 'WebDAV 文件同步网关',
     'svcDesc.parallax': '黑客松项目（西安计算节点提供算力）',
     'svcDesc.sftp': '2022 端口 SFTP 文件传输监听',
-    'svcDesc.xa-ssh-tunnel': 'SSH 反向隧道 gz:18081 → xa:18080',
+    'svcDesc.xa-ssh-tunnel': 'SSH 反向隧道 gz:17891 → xa:7890（Caddy 证书续期代理）',
     'hostRole.gz': '公网入口网关与核心业务',
     'hostRole.xa': 'NAT 计算节点与 Parallax 宿主',
 
@@ -341,7 +341,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'svcDesc.dav': 'WebDAV file sync gateway',
     'svcDesc.parallax': "Hackathon project served via Xi'an compute node",
     'svcDesc.sftp': 'SFTP storage protocol listener on port 2022',
-    'svcDesc.xa-ssh-tunnel': 'Reverse SSH tunnel gz:18081 → xa:18080',
+    'svcDesc.xa-ssh-tunnel': 'Reverse SSH tunnel gz:17891 → xa:7890 (Caddy ACME proxy)',
     'hostRole.gz': 'Public Gateway & Core Services',
     'hostRole.xa': 'NAT Compute & Parallax Host',
 
