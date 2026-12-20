@@ -58,19 +58,6 @@ monitors:
     public: true
     host_id: gz
 
-  - id: parallax
-    name: Parallax
-    group: Projects
-    description: Hackathon project served via Xi'an compute node
-    type: http
-    target: https://parallax.copylee.cn/healthz
-    display_url: https://parallax.copylee.cn
-    expected_status: [200]
-    check_tls: true
-    public: true
-    host_id: xa
-    depends_on: [xa-ssh-tunnel]
-
   - id: syncboard-relay
     name: SyncBoard Relay
     group: Projects
@@ -127,7 +114,7 @@ hosts:
 
   - id: xa
     name: Xi'an Compute Node
-    role: NAT Compute & Parallax Host
+    role: NAT Compute Node
     region: cn-xian
     mode: agent
     specs: "8 vCPU · 8 GB RAM"
