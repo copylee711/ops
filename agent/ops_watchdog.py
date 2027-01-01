@@ -82,6 +82,7 @@ def send_mail(severity: str, title: str, summary: str, url: str, err: str = "") 
     label = severity.upper()
     msg = EmailMessage()
     msg["Subject"] = f"[{label}] {title} — CopyLee Watchdog (xa)"
+    msg["Reply-To"] = "support@copylee.cn"
     msg["From"] = formataddr((SMTP_FROM_NAME, SMTP_FROM_ADDR or SMTP_USER))
     msg["To"] = ", ".join(RECIPIENTS)
     body = (

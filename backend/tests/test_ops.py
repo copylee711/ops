@@ -334,3 +334,29 @@ async def test_depends_on_suppresses_downstream_alert(temp_settings: Settings, m
     assert len(sent) == 1
     events = db.list_alert_events()
     assert any(e["delivery_status"] == "suppressed" and e["target_id"] == "parallax" for e in events)
+
+
+def test_alert_reply_addresses(monkeypatch):
+    import runpy
+    from unittest.mock import MagicMock
+
+    from app.alerts.mailer import send_smtp_sync
+
+    smtp = MagicMock()
+    monkeypatch.setattr("smtplib.SMTP_SSL", smtp)
+    monkeypatch.setenv("OPS_SMTP_HOST", "smtp.example.org")
+    monkeypatch.setenv("OPS_SMTP_USERNAME", "noreply@copylee.cn")
+    monkeypatch.setenv("OPS_SMTP_FROM_ADDRESS", "noreply@copylee.cn")
+    monkeypatch.setenv("OPS_SMTP_SECURITY", "ssl")
+    monkeypatch.setenv("OPS_SMTP_PASSWORD", "test")
+    monkeypatch.setenv("OPS_ALERT_TO_EMAILS", "admin@example.org")
+    send_smtp_sync(Settings(), "Test", "Test", "<p>Test</p>")
+    watchdog = runpy.run_path(str(Path(__file__).resolve().parents[2] / "agent/ops_watchdog.py"))
+    watchdog["send_mail"]("info", "Test", "Test", "https://example.org")
+    calls = smtp.return_value.send_message.call_args_list
+    assert len(calls) == 2
+    for call in calls:
+        message = call.args[0]
+        assert message["Reply-To"] == "support@copylee.cn"
+        assert message["From"].addresses[0].addr_spec == "noreply@copylee.cn"
+        assert message["To"] == "admin@example.org"

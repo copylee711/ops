@@ -79,6 +79,7 @@ def send_smtp_sync(settings: Settings, subject: str, text_body: str, html_body: 
 
     msg = EmailMessage()
     msg["Subject"] = subject
+    msg["Reply-To"] = "support@copylee.cn"
     msg["From"] = formataddr((settings.smtp_from_name, settings.smtp_from_address or settings.smtp_username))
     msg["To"] = ", ".join(to_list)
     msg.set_content(text_body)
