@@ -21,6 +21,18 @@ monitors:
     public: true
     host_id: gz
 
+  - id: webmail
+    name: Webmail
+    group: Core Services
+    description: HTTPS redirect to Alibaba Mail login
+    type: http
+    target: https://mail.copylee.cn/
+    display_url: https://mail.copylee.cn
+    expected_status: [302]
+    check_tls: true
+    public: true
+    host_id: gz
+
   - id: cloud
     name: Cloud Drive
     group: Core Services
